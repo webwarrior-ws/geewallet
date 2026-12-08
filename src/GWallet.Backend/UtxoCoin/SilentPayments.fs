@@ -7,18 +7,29 @@ open NBitcoin
 open Org.BouncyCastle.Crypto
 open Org.BouncyCastle.Math
 
+open GWallet.Backend
 open GWallet.Backend.FSharpUtil.UwpHacks
 
 
 type private SilentPaymentAddressEncoder(hrp: string) =
     inherit DataEncoders.Bech32Encoder(DataEncoders.ASCIIEncoder().DecodeData hrp, StrictLength = false)
 
+    let bitsInByte = 8
+    let bitsPerCharacter = 5
+
     member self.DecodeData(encoded: string): array<byte> * byte =
         let rawData, _ = self.DecodeDataRaw encoded
-        let bitsInByte = 8
-        let bitsPerCharacter = 5
         let decoded = self.ConvertBits(rawData.Skip 1, bitsPerCharacter, bitsInByte, false);
         decoded, rawData.[0]
+
+    // The version (0) is the first 5-bit character, followed by the data converted to
+    // 5-bit groups, see https://github.com/bitcoin/bips/blob/master/bip-0352.mediawiki#address-encoding
+    // (NOTE: we don't use Bech32Encoder.EncodeData() because its version argument is an
+    // index into an 8-bit data stream, which is not how silent payment addresses are encoded)
+    member self.EncodeData(data: array<byte>): string =
+        let fiveBitData = self.ConvertBits(data, bitsInByte, bitsPerCharacter, true)
+        let dataWithVersion = Array.append [| 0uy |] fiveBitData // version 0
+        self.EncodeRaw(dataWithVersion, DataEncoders.Bech32EncodingType.BECH32M)
 
 type SilentPaymentAddress = 
     {
@@ -49,12 +60,8 @@ type SilentPaymentAddress =
 
     member self.Encode(network: Network) : string =
         let encoder = SilentPaymentAddress.GetEncoder network.ChainName
-        let data = 
-            let versionByte = 0uy // version 0
-            Array.append
-                [| versionByte |]
-                (Array.append (self.ScanPublicKey.ToBytes()) (self.SpendPublicKey.ToBytes()))
-        encoder.EncodeData(data, 0, data.Length, DataEncoders.Bech32EncodingType.BECH32M)
+        let data = Array.append (self.ScanPublicKey.ToBytes()) (self.SpendPublicKey.ToBytes())
+        encoder.EncodeData data
 
     static member Decode(encodedAddress: string) : SilentPaymentAddress =
         let chain =
@@ -242,3 +249,49 @@ module SilentPayments =
         let taprootAddress = TaprootAddress(TaprootPubKey(output.GetEncoded()), network)
 
         taprootAddress.ToString()
+    
+    let private GetKeyTweak (tag: string) (publicKey: PubKey): BigInteger =
+        TaggedHash tag (publicKey.ToBytes()) |> BigInteger.FromByteArrayUnsigned
+
+    let private TweakPublicKey (tweak: BigInteger) (publicKey: PubKey): PubKey =
+        let tweakedPoint =
+            (secp256k1.Curve.DecodePoint(publicKey.ToBytes()))
+                .Add(secp256k1.G.Multiply(tweak.Mod scalarOrder))
+                .Normalize()
+        PubKey(tweakedPoint.GetEncoded true)
+
+    // Returns the scan and spend public keys of the silent payment address
+    // corresponding to the given account public key.
+    let GetSilentPaymentPublicKeys (publicKey: PubKey): PubKey*PubKey =
+        let scanPublicKey = TweakPublicKey (GetKeyTweak "BIP0352/Scan" publicKey) publicKey
+        let spendPublicKey = TweakPublicKey (GetKeyTweak "BIP0352/Spend" publicKey) publicKey
+        scanPublicKey, spendPublicKey
+
+    let private ScalarToBytes32 (scalar: BigInteger): array<byte> =
+        let significantBytes = scalar.ToByteArray() |> Array.skipWhile (fun b -> b = 0uy)
+        if significantBytes.Length > 32 then
+            failwith "Scalar does not fit in 32 bytes"
+        Array.append (Array.zeroCreate<byte> (32 - significantBytes.Length)) significantBytes
+
+    // Returns the scan and spend private keys of the silent payment address
+    // corresponding to the given account private key.
+    let GetSilentPaymentPrivateKeys (privateKey: Key): Key*Key =
+        let deriveKey (tag: string): Key =
+            let tweak = GetKeyTweak tag privateKey.PubKey
+            let privateKeyScalar = BigInteger.FromByteArrayUnsigned(privateKey.ToBytes())
+            let tweakedScalar = (privateKeyScalar.Add tweak).Mod scalarOrder
+            new Key(ScalarToBytes32 tweakedScalar)
+        deriveKey "BIP0352/Scan", deriveKey "BIP0352/Spend"
+
+    // Returns the encoded silent payment address (BIP352) corresponding to the
+    // given account public key.
+    let GetSilentPaymentAddressFromPublicKey (currency: Currency) (publicKey: PubKey): string =
+        if currency <> Currency.BTC then
+            raise <| NotSupportedException "Silent payment addresses are only supported for Bitcoin"
+        let scanPublicKey, spendPublicKey = GetSilentPaymentPublicKeys publicKey
+        let silentPaymentAddress =
+            {
+                ScanPublicKey = scanPublicKey
+                SpendPublicKey = spendPublicKey
+            }
+        silentPaymentAddress.Encode Config.BitcoinNet

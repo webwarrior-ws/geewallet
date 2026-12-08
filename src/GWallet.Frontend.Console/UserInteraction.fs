@@ -205,6 +205,9 @@ module UserInteraction =
                                     account.PublicAddress
             yield accountInfo
 
+            if account.Currency = Currency.BTC then
+                yield sprintf "Silent payment address=[ %s ]" account.SilentPaymentAddress
+
             match maybeBalance with
             | NotFresh(NotAvailable) ->
                 yield "Unknown balance (Network unreachable... off-line?)"

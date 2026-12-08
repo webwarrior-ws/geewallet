@@ -1,5 +1,6 @@
 namespace GWallet.Backend
 
+open System
 open System.IO
 
 type WatchWalletInfo =
@@ -41,6 +42,10 @@ type IAccount =
     abstract member Currency: Currency with get
     abstract member PublicAddress: string with get
 
+    // BIP352 silent payment address of this account, for receiving funds (only
+    // supported for Bitcoin accounts, see GWallet.Backend.UtxoCoin.SilentPayments).
+    abstract member SilentPaymentAddress: string with get
+
 [<AbstractClass>]
 type BaseAccount(currency: Currency, accountFile: FileRepresentation,
                  fromAccountFileToPublicAddress: FileRepresentation -> string) =
@@ -48,10 +53,15 @@ type BaseAccount(currency: Currency, accountFile: FileRepresentation,
 
     abstract member Kind: AccountKind
 
+    abstract member GetSilentPaymentAddress: unit -> string
+    default __.GetSilentPaymentAddress(): string =
+        raise <| NotSupportedException "This kind of account does not support silent payment addresses"
+
     interface IAccount with
         member val Currency = currency with get
         member val PublicAddress =
             fromAccountFileToPublicAddress accountFile with get
+        member self.SilentPaymentAddress = self.GetSilentPaymentAddress()
 
 
 type NormalAccount(currency: Currency, accountFile: FileRepresentation,

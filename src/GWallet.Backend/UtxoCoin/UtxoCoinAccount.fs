@@ -33,6 +33,9 @@ type NormalUtxoAccount(currency: Currency, accountFile: FileRepresentation,
                        fromAccountFileToPublicKey: FileRepresentation -> PubKey) =
     inherit GWallet.Backend.NormalAccount(currency, accountFile, fromAccountFileToPublicAddress)
 
+    override __.GetSilentPaymentAddress() =
+        SilentPayments.GetSilentPaymentAddressFromPublicKey currency (fromAccountFileToPublicKey accountFile)
+
     interface IUtxoAccount with
         member val PublicKey = fromAccountFileToPublicKey accountFile with get
 
@@ -41,6 +44,9 @@ type ReadOnlyUtxoAccount(currency: Currency, accountFile: FileRepresentation,
                          fromAccountFileToPublicKey: FileRepresentation -> PubKey) =
     inherit GWallet.Backend.ReadOnlyAccount(currency, accountFile, fromAccountFileToPublicAddress)
 
+    override __.GetSilentPaymentAddress() =
+        SilentPayments.GetSilentPaymentAddressFromPublicKey currency (fromAccountFileToPublicKey accountFile)
+
     interface IUtxoAccount with
         member val PublicKey = fromAccountFileToPublicKey accountFile with get
 
@@ -48,6 +54,9 @@ type ArchivedUtxoAccount(currency: Currency, accountFile: FileRepresentation,
                          fromAccountFileToPublicAddress: FileRepresentation -> string,
                          fromAccountFileToPublicKey: FileRepresentation -> PubKey) =
     inherit GWallet.Backend.ArchivedAccount(currency, accountFile, fromAccountFileToPublicAddress)
+
+    override __.GetSilentPaymentAddress() =
+        SilentPayments.GetSilentPaymentAddressFromPublicKey currency (fromAccountFileToPublicKey accountFile)
 
     interface IUtxoAccount with
         member val PublicKey = fromAccountFileToPublicKey accountFile with get
