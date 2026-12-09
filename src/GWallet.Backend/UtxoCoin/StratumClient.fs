@@ -377,3 +377,17 @@ type StratumClient (jsonRpcClient: JsonRpcTcpClient) =
             let! resObj,_ = self.Request<BlockchainTransactionBroadcastResult> json
             return resObj
         }
+
+    // WIP
+    member self.BlockchainSilentpaymentsSubscribe (scanPrivateKeyHex: string) (spendPublicKeyHex: string) (start: int) =
+        let obj = {
+            Id = 0;
+            Method = "blockchain.silentpayments.subscribe";
+            Params = [ scanPrivateKeyHex; spendPublicKeyHex; start ]
+        }
+        let json = Serialize obj
+
+        async {
+            let! resultString = jsonRpcClient.Request json
+            return resultString
+        }

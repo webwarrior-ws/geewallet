@@ -8,6 +8,8 @@ open System.Globalization
 open Fsdk
 
 open GWallet.Backend
+open GWallet.Backend.UtxoCoin
+open NBitcoin
 
 type internal Operations =
     | Exit               = 0
@@ -206,7 +208,42 @@ module UserInteraction =
             yield accountInfo
 
             match account.SilentPaymentAddress with
-            | Some address -> yield sprintf "Silent payment address=[ %s ]" address
+            | Some address -> 
+                yield sprintf "Silent payment address=[ %s ]" address
+
+                match account with
+                | :? NormalUtxoAccount as utxoAccount ->
+                    let password = AskPassword false
+                    let encryptedSecret =
+                        BitcoinEncryptedSecretNoEC(utxoAccount.AccountFile.Content(), Config.BitcoinNet)
+                    use privateKey = encryptedSecret.GetKey password
+                    let scanPrivKey, spendPrivKey = SilentPayments.GetSilentPaymentPrivateKeys privateKey
+                    let scanPrivKeyHex  = DataEncoders.Encoders.Hex.EncodeData(scanPrivKey.ToBytes())
+                    let spendPubKeyHex  = DataEncoders.Encoders.Hex.EncodeData(spendPrivKey.PubKey.ToBytes())
+                   
+                    let serverDetails =
+                        {
+                            ServerInfo = 
+                                { 
+                                    NetworkPath = "frigate.2140.dev"
+                                    ConnectionType = { Encrypted = false; Protocol = Protocol.Tcp 50002u }
+                                }
+                            CommunicationHistory = None
+                        }
+                    let stratumClient =
+                        GWallet.Backend.UtxoCoin.ElectrumClient.StratumServer serverDetails
+                        |> Async.RunSynchronously
+
+                    let result =
+                        stratumClient.BlockchainSilentpaymentsSubscribe
+                            scanPrivKeyHex
+                            spendPubKeyHex
+                            979410
+                        |> Async.RunSynchronously
+
+                    yield sprintf "blockchain.silentpayments.subscribe returned: %s" result
+
+                | _ -> ()
             | None -> ()
 
             match maybeBalance with
