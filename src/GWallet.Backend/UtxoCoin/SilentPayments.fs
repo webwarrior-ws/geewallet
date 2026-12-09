@@ -259,13 +259,14 @@ module SilentPayments =
                 .Add(secp256k1.G.Multiply(tweak.Mod scalarOrder))
                 .Normalize()
         PubKey(tweakedPoint.GetEncoded true)
-
-    // Returns the scan and spend public keys of the silent payment address
-    // corresponding to the given account public key.
-    let GetSilentPaymentPublicKeys (publicKey: PubKey): PubKey*PubKey =
+    
+    let GetSilentPaymentAddressFromPublicKey (publicKey: PubKey): SilentPaymentAddress =
         let scanPublicKey = TweakPublicKey (GetKeyTweak "BIP0352/Scan" publicKey) publicKey
         let spendPublicKey = TweakPublicKey (GetKeyTweak "BIP0352/Spend" publicKey) publicKey
-        scanPublicKey, spendPublicKey
+        {
+            ScanPublicKey = scanPublicKey
+            SpendPublicKey = spendPublicKey
+        }
 
     let private ScalarToBytes32 (scalar: BigInteger): array<byte> =
         let significantBytes = scalar.ToByteArray() |> Array.skipWhile (fun b -> b = 0uy)
@@ -285,13 +286,9 @@ module SilentPayments =
 
     // Returns the encoded silent payment address (BIP352) corresponding to the
     // given account public key.
-    let GetSilentPaymentAddressFromPublicKey (currency: Currency) (publicKey: PubKey): string =
+    let GetEncodedSilentPaymentAddress (currency: Currency) (publicKey: PubKey): Option<string> =
         if currency <> Currency.BTC then
-            raise <| NotSupportedException "Silent payment addresses are only supported for Bitcoin"
-        let scanPublicKey, spendPublicKey = GetSilentPaymentPublicKeys publicKey
-        let silentPaymentAddress =
-            {
-                ScanPublicKey = scanPublicKey
-                SpendPublicKey = spendPublicKey
-            }
-        silentPaymentAddress.Encode Config.BitcoinNet
+            None
+        else
+            let silentPaymentAddress = GetSilentPaymentAddressFromPublicKey publicKey 
+            Some <| silentPaymentAddress.Encode Config.BitcoinNet

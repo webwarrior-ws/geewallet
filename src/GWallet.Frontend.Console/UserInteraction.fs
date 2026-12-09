@@ -205,8 +205,9 @@ module UserInteraction =
                                     account.PublicAddress
             yield accountInfo
 
-            if account.Currency = Currency.BTC then
-                yield sprintf "Silent payment address=[ %s ]" account.SilentPaymentAddress
+            match account.SilentPaymentAddress with
+            | Some address -> yield sprintf "Silent payment address=[ %s ]" address
+            | None -> ()
 
             match maybeBalance with
             | NotFresh(NotAvailable) ->

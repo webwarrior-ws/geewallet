@@ -44,7 +44,8 @@ type IAccount =
 
     // BIP352 silent payment address of this account, for receiving funds (only
     // supported for Bitcoin accounts, see GWallet.Backend.UtxoCoin.SilentPayments).
-    abstract member SilentPaymentAddress: string with get
+    // None means that silent payments are not supported for account or currency.
+    abstract member SilentPaymentAddress: Option<string> with get
 
 [<AbstractClass>]
 type BaseAccount(currency: Currency, accountFile: FileRepresentation,
@@ -53,9 +54,8 @@ type BaseAccount(currency: Currency, accountFile: FileRepresentation,
 
     abstract member Kind: AccountKind
 
-    abstract member GetSilentPaymentAddress: unit -> string
-    default __.GetSilentPaymentAddress(): string =
-        raise <| NotSupportedException "This kind of account does not support silent payment addresses"
+    abstract member GetSilentPaymentAddress: unit -> Option<string>
+    default __.GetSilentPaymentAddress(): Option<string> = None
 
     interface IAccount with
         member val Currency = currency with get
