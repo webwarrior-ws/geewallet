@@ -147,6 +147,18 @@ make.bat
 ```
 
 
+For the experimental MAUI frontend on Linux, install the .NET 10 SDK and GTK 4.12
+or newer (`libgtk-4-1` on Ubuntu 24.04). No GTK# or MAUI workload is needed.
+Build and run it directly:
+
+```
+dotnet build gwallet.maui.sln
+dotnet run --project src/GWallet.Frontend.Maui
+```
+
+Alternatively, use `./configure.sh --maui-gtk` followed by `make run`.
+
+
 ## Thanks
 
 Special thanks to all the [contributors](https://github.com/nblockchain/geewallet/graphs/contributors) (we recently surpassed 10! if you count the contributions that are in review at the moment). Without forgetting as well the amazing developers that contribute(d) to the great opensource libraries that this project uses; some examples:

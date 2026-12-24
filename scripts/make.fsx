@@ -28,6 +28,7 @@ let PASCALCASE_NAME = "GWallet"
 let XF_FRONTEND_LIB = sprintf "%s.Frontend.XF" PASCALCASE_NAME
 let GTK_FRONTEND_APP = sprintf "%s.Frontend.XF.Gtk" PASCALCASE_NAME
 let MAUI_FRONTEND_APP = sprintf "%s.Frontend.Maui" PASCALCASE_NAME
+let MAUI_GTK_FRAMEWORK = "net10.0"
 let CONSOLE_FRONTEND_APP = sprintf "%s.Frontend.ConsoleApp" PASCALCASE_NAME
 let BACKEND_LIB = sprintf "%s.Backend" PASCALCASE_NAME
 
@@ -133,6 +134,11 @@ let GetOrExplain key map =
 let prefix = buildConfigContents |> GetOrExplain "Prefix"
 let libPrefixDir = DirectoryInfo (Path.Combine (prefix, "lib", UNIX_NAME))
 let binPrefixDir = DirectoryInfo (Path.Combine (prefix, "bin"))
+
+let mauiGtkWrapperScript = """#!/usr/bin/env bash
+DIR_OF_THIS_SCRIPT=$(dirname "$(realpath "$0")")
+exec dotnet "$DIR_OF_THIS_SCRIPT/../lib/$UNIX_NAME/$FRAMEWORK/$GWALLET_PROJECT.dll" "$@"
+"""
 
 let wrapperScript = """#!/usr/bin/env bash
 set -eo pipefail
@@ -419,6 +425,9 @@ let JustBuild binaryConfig maybeConstant: FrontendApp*FileInfo =
     let frontend =
         // older mono versions (which only have xbuild, not msbuild) can't compile .NET Standard assemblies
         match maybeBuildTool, maybeLegacyBuildTool with
+        | Some "dotnet", _ when maybeConfigFrontend = Some "Maui/Gtk" ->
+            BuildMauiProject binaryConfig MAUI_GTK_FRAMEWORK
+            FrontendApp.Maui
         | _, Some legacyBuildTool when legacyBuildTool = "msbuild" ->
 
             let MSBuildRestoreAndBuild solutionFile =
@@ -450,12 +459,8 @@ let JustBuild binaryConfig maybeConstant: FrontendApp*FileInfo =
                     FrontendApp.Console
 
             | _ -> FrontendApp.Console
-        | Some "dotnet", _ when maybeConfigFrontend |> Option.exists (fun value -> value.StartsWith "Maui") ->
-            if maybeConfigFrontend = Some "Maui/Gtk" then
-                BuildMauiProject binaryConfig "net8.0-gtk"
-            else
-                BuildMauiProject binaryConfig "net8.0-android"
-
+        | Some "dotnet", _ when maybeConfigFrontend = Some "Maui" ->
+            BuildMauiProject binaryConfig "net8.0-android"
             FrontendApp.Maui
         | Some buildTool, Some legacyBuildTool when buildTool = "dotnet" && legacyBuildTool = "xbuild" ->
             if FsxHelper.AreGtkLibsPresent Echo.All then
@@ -487,9 +492,14 @@ let JustBuild binaryConfig maybeConstant: FrontendApp*FileInfo =
         Path.Combine (FsxHelper.ScriptsDir.FullName, "bin", scriptName)
         |> FileInfo
     Directory.CreateDirectory(launcherScriptFile.Directory.FullName) |> ignore
+    let script =
+        if maybeConfigFrontend = Some "Maui/Gtk" then
+            mauiGtkWrapperScript.Replace("$FRAMEWORK", MAUI_GTK_FRAMEWORK)
+        else
+            wrapperScript
     let wrapperScriptWithPaths =
-        wrapperScript.Replace("$UNIX_NAME", UNIX_NAME)
-                     .Replace("$GWALLET_PROJECT", frontend.GetExecutableName())
+        script.Replace("$UNIX_NAME", UNIX_NAME)
+              .Replace("$GWALLET_PROJECT", frontend.GetExecutableName())
     File.WriteAllText (launcherScriptFile.FullName, wrapperScriptWithPaths)
     frontend,launcherScriptFile
 
@@ -500,6 +510,13 @@ let MakeCheckCommand (commandName: string) =
 
 let GetPathToFrontend (frontend: FrontendApp) (binaryConfig: BinaryConfig): DirectoryInfo*FileInfo =
     let frontendProjName = frontend.GetProjectName()
+#if !LEGACY_FRAMEWORK
+    let framework =
+        if frontend = FrontendApp.Maui && Misc.GuessPlatform() = Misc.Platform.Linux then
+            MAUI_GTK_FRAMEWORK
+        else
+            "net8.0"
+#endif
     let dir =
         Path.Combine(
             FsxHelper.RootDir.FullName,
@@ -508,7 +525,7 @@ let GetPathToFrontend (frontend: FrontendApp) (binaryConfig: BinaryConfig): Dire
             "bin",
             binaryConfig.ToString()
 #if !LEGACY_FRAMEWORK
-            , "net8.0"
+            , framework
 #endif
         ) |> DirectoryInfo
 
@@ -523,7 +540,6 @@ let GetPathToFrontend (frontend: FrontendApp) (binaryConfig: BinaryConfig): Dire
 #if LEGACY_FRAMEWORK
         dir.GetFiles("*" + frontEndExtension, SearchOption.TopDirectoryOnly).Single()
 #else
-        // TODO: this might not work for 'make run' wrt Maui
         Path.Combine(dir.FullName, sprintf "%s%s" frontendProjName frontEndExtension)
         |> FileInfo
 #endif

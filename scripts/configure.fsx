@@ -203,25 +203,25 @@ let AddToDefinedConstants (constant: string) (configMap: Map<string, string>) =
         configMap
         |> Map.add configKey (sprintf "%s;%s" previousConstants constant)
     
-// Either maui-* or gtk, as for Maui/Gtk Maui sources are used directly instead of maui-gtk workload
-let mauiWorkloads =
+// GTK4 is a NuGet platform, not a dotnet workload. Keep it opt-in so
+// installing a newer SDK alone doesn't change console or Xamarin builds.
+let HasMauiWorkload () =
     match buildTool with
-    | Some "dotnet" ->
+    | Some "dotnet" when Misc.GuessPlatform() <> Misc.Platform.Linux ->
         let workloadListResult =
             Process
                 .Execute({ Command = "dotnet"; Arguments = "workload list" }, Echo.All)
                 .Unwrap("dotnet workload list command failed")
-        Regex.Matches(workloadListResult, "^(gtk|maui[a-zA-Z0-9\\-]*)", RegexOptions.Multiline).Cast<Match>()
-        |> Seq.map (fun each -> each.Value)
-        |> Seq.toList
-    | _ -> List.Empty
+        Regex.IsMatch(workloadListResult, "^maui", RegexOptions.Multiline)
+    | _ -> false
 
 let frontend =
-    if not (List.isEmpty mauiWorkloads) then
-        if mauiWorkloads |> List.exists (fun workload -> workload.Contains "gtk") then
-            "Maui/Gtk"
-        else
-            "Maui"
+    if argsToThisFsxScript |> List.contains "--maui-gtk" then
+        if Misc.GuessPlatform() <> Misc.Platform.Linux || buildTool <> Some "dotnet" || Environment.Version.Major < 10 then
+            failwith "--maui-gtk requires Linux and the .NET 10 SDK or newer"
+        "Maui/Gtk"
+    elif HasMauiWorkload () then
+        "Maui"
     elif areGtkLibsAbsentOrDoesNotApply then
         "Console"
     else
