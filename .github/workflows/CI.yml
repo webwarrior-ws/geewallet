@@ -306,8 +306,11 @@ jobs:
     - &pin_maui_gtk
       name: Select the SDK for MAUI GTK4
       run: dotnet new globaljson --force --sdk-version "${{ steps.maui_gtk_sdk.outputs.dotnet-version }}"
-    - name: install missing dependencies
-      run: sudo DEBIAN_FRONTEND=noninteractive apt install --yes fsharp nunit-console libgtk-4-1 xvfb xdotool
+    - name: Install Mono and GTK4 runtime dependencies
+      run: |
+        sudo apt-get update
+        sudo DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends \
+          fsharp nunit-console libgtk-4-1 xvfb xauth xdotool
     - name: check runtime version(s)
       run: mono --version; dotnet --version
     - name: configure
