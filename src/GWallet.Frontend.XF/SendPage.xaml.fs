@@ -90,7 +90,7 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
             let! usdRate = FiatValueEstimation.UsdValue account.Currency
             match usdRate with
             | Fresh _ ->
-                MainThread.BeginInvokeOnMainThread(fun _ ->
+                FrontendHelpers.RunOnMainThread(fun _ ->
                     currencySelectorPicker.IsEnabled <- true
                 )
             | _ ->
@@ -109,7 +109,7 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
         sendOrSignButton.Text <- sendCaption
         match account with
         | :? ReadOnlyAccount ->
-            MainThread.BeginInvokeOnMainThread(fun _ ->
+            FrontendHelpers.RunOnMainThread(fun _ ->
                 passwordEntry.IsVisible <- false
                 passwordLabel.IsVisible <- false
             )
@@ -146,7 +146,7 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
     member private __.AdjustWidgetsStateAccordingToConnectivity() =
         let currentConnectivityInstance = Connectivity.NetworkAccess
         if currentConnectivityInstance <> NetworkAccess.Internet then
-            MainThread.BeginInvokeOnMainThread(fun _ ->
+            FrontendHelpers.RunOnMainThread(fun _ ->
                 currencySelectorPicker.IsEnabled <- false
                 amountToSendEntry.IsEnabled <- false
                 destinationAddressEntry.IsEnabled <- false
@@ -158,14 +158,14 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
         let scanPage = 
             FrontendHelpers.GetBarcodeScannerPage 
                 (fun barcodeString ->
-                    MainThread.BeginInvokeOnMainThread(fun _ ->
+                    FrontendHelpers.RunOnMainThread(fun _ ->
                         // NOTE: modal because otherwise we would see a 2nd topbar added below the 1st topbar when scanning
                         //       (saw this behaviour on Android using Xamarin.Forms 3.0.x, re-test/file bug later?)
                         let task = FrontendHelpers.TryPopModalAsync self
                         transactionEntry.Text <- barcodeString
                         task |> FrontendHelpers.DoubleCheckCompletionNonGeneric) )
 
-        MainThread.BeginInvokeOnMainThread(fun _ ->
+        FrontendHelpers.RunOnMainThread(fun _ ->
             // NOTE: modal because otherwise we would see a 2nd topbar added below the 1st topbar when scanning
             //       (saw this behaviour on Android using Xamarin.Forms 3.0.x, re-test/file bug later?)
             self.Navigation.PushModalAsync scanPage
@@ -179,7 +179,7 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
             if String.IsNullOrEmpty barcodeText then
                 failwith "result of scanning was null(?)"
 
-            MainThread.BeginInvokeOnMainThread(fun _ ->
+            FrontendHelpers.RunOnMainThread(fun _ ->
                 // NOTE: modal because otherwise we would see a 2nd topbar added below the 1st topbar when scanning
                 //       (saw this behaviour on Android using Xamarin.Forms 3.0.x, re-test/file bug later?)
                 let task = FrontendHelpers.TryPopModalAsync self
@@ -206,7 +206,7 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
                     let aPreviousAmountWasSet = not (String.IsNullOrWhiteSpace amountLabel.Text)
                     amountLabel.Text <- amount.ToString()
                     if aPreviousAmountWasSet then
-                        self.DisplayAlert("Alert", "Note: new amount has been set", "OK")
+                        self.DisplayAlertAsync("Alert", "Note: new amount has been set", "OK")
                             |> FrontendHelpers.DoubleCheckCompletionNonGeneric
                 task |> FrontendHelpers.DoubleCheckCompletionNonGeneric
             )
@@ -236,7 +236,7 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
                         | NotFresh NotAvailable ->
                             failwith "if no usdRate was available, currencySelectorPicker should have been disabled, so it shouldn't have 'USD' selected"
                     | _ -> cachedBalance
-                MainThread.BeginInvokeOnMainThread(fun _ ->
+                FrontendHelpers.RunOnMainThread(fun _ ->
                     amountToSend.Text <- allBalanceAmount.ToString()
                 )
             } |> FrontendHelpers.DoubleCheckCompletionAsync false
@@ -279,12 +279,12 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
     member private self.ShowWarningAndEnableFormWidgetsAgain (msg: string) =
         let showAndEnableJob = async {
             let! mainThreadSynchContext = Async.AwaitTask <| MainThread.GetMainThreadSynchronizationContextAsync()
-            let displayTask = self.DisplayAlert("Alert", msg, "OK")
+            let displayTask = self.DisplayAlertAsync("Alert", msg, "OK")
             do! Async.AwaitTask displayTask
             do! Async.SwitchToContext mainThreadSynchContext
             self.ToggleInputWidgetsEnabledOrDisabled true
         }
-        MainThread.BeginInvokeOnMainThread(fun _ ->
+        FrontendHelpers.RunOnMainThread(fun _ ->
             showAndEnableJob |> Async.StartImmediate
         )
 
@@ -319,7 +319,7 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
 
             let showSuccessAndGoBack = async {
                 let! mainThreadSynchContext = Async.AwaitTask <| MainThread.GetMainThreadSynchronizationContextAsync()
-                let displayTask = self.DisplayAlert("Success", "Transaction sent.", "OK")
+                let displayTask = self.DisplayAlertAsync("Success", "Transaction sent.", "OK")
                 let newReceivePage = newReceivePageFunc()
                 let navNewReceivePage = NavigationPage(newReceivePage)
                 do! Async.AwaitTask displayTask
@@ -336,7 +336,7 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
                 let! _ = Async.AwaitTask (self.Navigation.PopAsync())
                 return ()
             }
-            MainThread.BeginInvokeOnMainThread(fun _ ->
+            FrontendHelpers.RunOnMainThread(fun _ ->
                 showSuccessAndGoBack |> Async.StartImmediate
             )
 
@@ -346,8 +346,8 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
             return Some destinationAddress
         with
         | InvalidDestinationAddress errMsg ->
-            MainThread.BeginInvokeOnMainThread(fun _ ->
-                self.DisplayAlert("Alert", errMsg, "OK")
+            FrontendHelpers.RunOnMainThread(fun _ ->
+                self.DisplayAlertAsync("Alert", errMsg, "OK")
                     |> FrontendHelpers.DoubleCheckCompletionNonGeneric
             )
             return None
@@ -355,8 +355,8 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
             let possiblePrefixesStr = String.Join(", ", possiblePrefixes)
             let msg =  (SPrintF1 "Address starts with the wrong prefix. Valid prefixes: %s."
                                     possiblePrefixesStr)
-            MainThread.BeginInvokeOnMainThread(fun _ ->
-                self.DisplayAlert("Alert", msg, "OK")
+            FrontendHelpers.RunOnMainThread(fun _ ->
+                self.DisplayAlertAsync("Alert", msg, "OK")
                     |> FrontendHelpers.DoubleCheckCompletionNonGeneric
             )
             return None
@@ -392,8 +392,8 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
                         failwith <| SPrintF4 "Address introduced '%s' gave a length error with a range that covers its length: %i < %i < %i. Report this bug please."
                             destinationAddress (int minLength) destinationAddress.Length (int maxLength)
 
-            MainThread.BeginInvokeOnMainThread(fun _ ->
-                self.DisplayAlert("Alert", msg, "OK")
+            FrontendHelpers.RunOnMainThread(fun _ ->
+                self.DisplayAlertAsync("Alert", msg, "OK")
                     |> FrontendHelpers.DoubleCheckCompletionNonGeneric
             )
             return None
@@ -411,8 +411,8 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
                         maybeAddressWithValidChecksum
             if final.IsNone then
                 let msg = "Address doesn't seem to be valid, please try again."
-                MainThread.BeginInvokeOnMainThread(fun _ ->
-                    self.DisplayAlert("Alert", msg, "OK")
+                FrontendHelpers.RunOnMainThread(fun _ ->
+                    self.DisplayAlertAsync("Alert", msg, "OK")
                         |> FrontendHelpers.DoubleCheckCompletionNonGeneric
                 )
             return final
@@ -439,10 +439,10 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
                     Account.ImportTransactionFromJson transactionEntryText |> Some
                 with
                 | :? DeserializationException as _dex ->
-                    MainThread.BeginInvokeOnMainThread(fun _ ->
+                    FrontendHelpers.RunOnMainThread(fun _ ->
                         transactionEntry.TextColor <- Color.Red
                         let errMsg = "Transaction corrupt or invalid"
-                        self.DisplayAlert("Alert", errMsg, "OK") |> FrontendHelpers.DoubleCheckCompletionNonGeneric
+                        self.DisplayAlertAsync("Alert", errMsg, "OK") |> FrontendHelpers.DoubleCheckCompletionNonGeneric
                     )
                     None
 
@@ -450,18 +450,18 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
             | None -> ()
             | Some (Unsigned unsignedTransaction) ->
                 if account.Currency <> unsignedTransaction.Proposal.Amount.Currency then
-                    MainThread.BeginInvokeOnMainThread(fun _ ->
+                    FrontendHelpers.RunOnMainThread(fun _ ->
                         transactionEntry.TextColor <- Color.Red
                         let err =
                             SPrintF2 "Transaction proposal's currency (%A) doesn't match with this currency's account (%A)"
                                     unsignedTransaction.Proposal.Amount.Currency account.Currency
-                        self.DisplayAlert("Alert", err, "OK") |> FrontendHelpers.DoubleCheckCompletionNonGeneric
+                        self.DisplayAlertAsync("Alert", err, "OK") |> FrontendHelpers.DoubleCheckCompletionNonGeneric
                     )
                 elif account.PublicAddress <> unsignedTransaction.Proposal.OriginMainAddress then
-                    MainThread.BeginInvokeOnMainThread(fun _ ->
+                    FrontendHelpers.RunOnMainThread(fun _ ->
                         transactionEntry.TextColor <- Color.Red
                         let err = "Transaction proposal's sender address doesn't match with this currency's account"
-                        self.DisplayAlert("Alert", err, "OK") |> FrontendHelpers.DoubleCheckCompletionNonGeneric
+                        self.DisplayAlertAsync("Alert", err, "OK") |> FrontendHelpers.DoubleCheckCompletionNonGeneric
                     )
                 else
                     // to locally save balances and fiat rates from the online device
@@ -471,7 +471,7 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
                         transaction <- (ColdStorageMode (Some unsignedTransaction))
                     )
 
-                    MainThread.BeginInvokeOnMainThread(fun _ ->
+                    FrontendHelpers.RunOnMainThread(fun _ ->
 #if XAMARIN
                         transactionEntry.TextColor <- Color.Default
 #else
@@ -483,24 +483,24 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
                     )
             | Some (Signed signedTransaction) ->
                 if account.Currency <> signedTransaction.TransactionInfo.Proposal.Amount.Currency then
-                    MainThread.BeginInvokeOnMainThread(fun _ ->
+                    FrontendHelpers.RunOnMainThread(fun _ ->
                         transactionEntry.TextColor <- Color.Red
                         let err =
                             SPrintF2 "Transaction's currency (%A) doesn't match with this currency's account (%A)"
                                     signedTransaction.TransactionInfo.Proposal.Amount.Currency account.Currency
-                        self.DisplayAlert("Alert", err, "OK") |> FrontendHelpers.DoubleCheckCompletionNonGeneric
+                        self.DisplayAlertAsync("Alert", err, "OK") |> FrontendHelpers.DoubleCheckCompletionNonGeneric
                     )
                 elif account.PublicAddress <> signedTransaction.TransactionInfo.Proposal.OriginMainAddress then
-                    MainThread.BeginInvokeOnMainThread(fun _ ->
+                    FrontendHelpers.RunOnMainThread(fun _ ->
                         transactionEntry.TextColor <- Color.Red
                         let err = "Transaction's sender address doesn't match with this currency's account"
-                        self.DisplayAlert("Alert", err, "OK") |> FrontendHelpers.DoubleCheckCompletionNonGeneric
+                        self.DisplayAlertAsync("Alert", err, "OK") |> FrontendHelpers.DoubleCheckCompletionNonGeneric
                     )
                 else
                     lock lockObject (fun _ ->
                         transaction <- (ColdStorageRemoteControl (Some signedTransaction))
                     )
-                    MainThread.BeginInvokeOnMainThread(fun _ ->
+                    FrontendHelpers.RunOnMainThread(fun _ ->
 #if XAMARIN
                         transactionEntry.TextColor <- Color.Default
 #else
@@ -520,7 +520,7 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
             match Decimal.TryParse(amountToSend.Text) with
             | false,_ ->
                 async {
-                    MainThread.BeginInvokeOnMainThread(fun _ ->
+                    FrontendHelpers.RunOnMainThread(fun _ ->
                         amountToSend.TextColor <- Color.Red
                         sendOrSignButton.IsEnabled <- false
                         equivalentAmount.Text <- String.Empty
@@ -548,7 +548,7 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
                         | _ -> lastCachedBalance
 
                     if (amount <= 0.0m || amount > allBalanceInSelectedCurrency) then
-                        MainThread.BeginInvokeOnMainThread(fun _ ->
+                        FrontendHelpers.RunOnMainThread(fun _ ->
                             amountToSend.TextColor <- Color.Red
                             if amount > 0.0m then
                                 equivalentAmount.Text <- "(Not enough funds)"
@@ -556,11 +556,11 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
                         return false
                     else
 #if XAMARIN
-                        MainThread.BeginInvokeOnMainThread(fun _ ->
+                        FrontendHelpers.RunOnMainThread(fun _ ->
                             amountToSend.TextColor <- Color.Default
                         )
 #else
-                        MainThread.BeginInvokeOnMainThread(fun _ ->
+                        FrontendHelpers.RunOnMainThread(fun _ ->
                             amountToSend.TextColor <- defaultAmountToSendTextColor
                         )
 #endif
@@ -577,7 +577,7 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
                                     Formatting.DecimalAmountRounding CurrencyType.Fiat (rate * amount),
                                         "USD"
                             let usdAmount = SPrintF2 "~ %s %s" eqAmount otherCurrency
-                            MainThread.BeginInvokeOnMainThread(fun _ ->
+                            FrontendHelpers.RunOnMainThread(fun _ ->
                                 equivalentAmount.Text <- usdAmount
                             )
                             return true
@@ -595,13 +595,13 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
                                           destinationAddressEntry <> null &&
                                           (not (String.IsNullOrEmpty destinationAddressEntry.Text)) &&
                                           (not (self.IsPasswordUnfilledAndNeeded()))
-            MainThread.BeginInvokeOnMainThread(fun _ ->
+            FrontendHelpers.RunOnMainThread(fun _ ->
                 sendOrSignButton.IsEnabled <- sendOrSignButtonEnabled
             )
             } |> FrontendHelpers.DoubleCheckCompletionAsync false
 
     member __.OnCancelButtonClicked(_sender: Object, _args: EventArgs) =
-        MainThread.BeginInvokeOnMainThread(fun _ ->
+        FrontendHelpers.RunOnMainThread(fun _ ->
             receivePage.Navigation.PopAsync() |> FrontendHelpers.DoubleCheckCompletion
         )
 
@@ -632,7 +632,7 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
                 else
                     signWipCaption
 
-        MainThread.BeginInvokeOnMainThread(fun _ ->
+        FrontendHelpers.RunOnMainThread(fun _ ->
             sendOrSignButton.IsEnabled <- enabled
             cancelButton.IsEnabled <- enabled
             transactionScanQrCodeButton.IsEnabled <- enabled
@@ -700,7 +700,7 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
                     "Account belongs to cold storage, so you'll need to scan this as a transaction proposal in the next page."
                 let showWarningAndGoForward = async {
                     let! mainThreadSynchContext = Async.AwaitTask <| MainThread.GetMainThreadSynchronizationContextAsync()
-                    let displayTask = self.DisplayAlert("Alert", coldMsg, "OK")
+                    let displayTask = self.DisplayAlertAsync("Alert", coldMsg, "OK")
                     let pairTransactionProposalPage =
                         PairingFromPage(self,
                                         "Copy proposal to the clipboard",
@@ -716,7 +716,7 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
                     NavigationPage.SetHasNavigationBar(navPairPage, false)
                     do! Async.AwaitTask (self.Navigation.PushAsync navPairPage)
                 }
-                MainThread.BeginInvokeOnMainThread(fun _ ->
+                FrontendHelpers.RunOnMainThread(fun _ ->
                     showWarningAndGoForward |> Async.StartImmediate
                 )
 
@@ -752,7 +752,7 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
                                           (txMetadataWithFeeEstimation.Currency.ToString())
                                           feeInFiatValueStr
                     let showFee = async {
-                        let! answerToFee = Async.AwaitTask (self.DisplayAlert("Alert", feeAskMsg, "OK", "Cancel"))
+                        let! answerToFee = Async.AwaitTask (self.DisplayAlertAsync("Alert", feeAskMsg, "OK", "Cancel"))
 
                         let txInfo = { Metadata = txMetadataWithFeeEstimation;
                                        Amount = transferAmount;
@@ -760,7 +760,7 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
 
                         self.AnswerToFee account txInfo answerToFee
                     }
-                    MainThread.BeginInvokeOnMainThread(fun _ ->
+                    FrontendHelpers.RunOnMainThread(fun _ ->
                         Async.StartImmediate showFee
                     )
             } |> FrontendHelpers.DoubleCheckCompletionAsync false
@@ -768,7 +768,7 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
     member private self.BroadcastTransaction (signedTransaction): unit =
         let afterSuccessfullBroadcastJob = async {
             let! mainThreadSynchContext = Async.AwaitTask <| MainThread.GetMainThreadSynchronizationContextAsync()
-            let displayTask = self.DisplayAlert("Success", "Transaction sent.", "OK")
+            let displayTask = self.DisplayAlertAsync("Success", "Transaction sent.", "OK")
             let newReceivePage = newReceivePageFunc()
             let navNewReceivePage = NavigationPage newReceivePage
             do! Async.AwaitTask displayTask
@@ -783,7 +783,7 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
         async {
             try
                 let! _ = Account.BroadcastTransaction signedTransaction ignoreMinerFeeHigherThanOutputs
-                MainThread.BeginInvokeOnMainThread(fun _ ->
+                FrontendHelpers.RunOnMainThread(fun _ ->
                     Async.StartImmediate afterSuccessfullBroadcastJob
                 )
             with
@@ -801,11 +801,11 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
 
         match Decimal.TryParse(amountToSend.Text) with
         | false,_ ->
-            self.DisplayAlert("Alert", "The amount should be a decimal amount", "OK")
+            self.DisplayAlertAsync("Alert", "The amount should be a decimal amount", "OK")
                 |> FrontendHelpers.DoubleCheckCompletionNonGeneric
         | true,amount ->
             if not (amount > 0.0m) then
-                self.DisplayAlert("Alert", "Amount should be positive", "OK")
+                self.DisplayAlertAsync("Alert", "Amount should be positive", "OK")
                     |> FrontendHelpers.DoubleCheckCompletionNonGeneric
             else
                 async {
@@ -886,7 +886,7 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
 
     interface FrontendHelpers.IAugmentablePayPage with
         member __.AddTransactionScanner() =
-            MainThread.BeginInvokeOnMainThread(fun _ ->
+            FrontendHelpers.RunOnMainThread(fun _ ->
                 transactionLayout.IsVisible <- true
                 transactionEntry.Text <- String.Empty
                 transactionEntry.IsVisible <- true

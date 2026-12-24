@@ -12,8 +12,8 @@ module Program =
     let main args = 
         match args with
         | [||] ->
-            let app = GtkApp()
-            app.Run()
+            let app = new GtkApp()
+            app.Run args
             0
         | [| "--version" |] ->
             printfn

@@ -74,7 +74,7 @@ type PairingFromPage(previousPage: Page,
 
         let backButton = Button(Text = "< Go back")
         backButton.Clicked.Subscribe(fun _ ->
-            MainThread.BeginInvokeOnMainThread(fun _ ->
+            FrontendHelpers.RunOnMainThread(fun _ ->
                 previousPage.Navigation.PopAsync() |> FrontendHelpers.DoubleCheckCompletion
             )
         ) |> ignore
@@ -94,7 +94,7 @@ type PairingFromPage(previousPage: Page,
         | None ->
             failwith "if next step clicked, last param in ctor should have been Some"
         | Some (_, sendPage) ->
-            MainThread.BeginInvokeOnMainThread(fun _ ->
+            FrontendHelpers.RunOnMainThread(fun _ ->
                 let popTask = previousPage.Navigation.PopAsync()
                 sendPage.AddTransactionScanner()
                 popTask |> FrontendHelpers.DoubleCheckCompletionNonGeneric

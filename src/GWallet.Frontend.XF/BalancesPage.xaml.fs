@@ -311,7 +311,7 @@ type BalancesPage(state: FrontendHelpers.IGlobalAppState,
                 let fiatBalances = resolvedBalances.Select(fun balanceState ->
                                                                      balanceState.FiatAmount)
                                    |> List.ofSeq
-                MainThread.BeginInvokeOnMainThread(fun _ ->
+                FrontendHelpers.RunOnMainThread(fun _ ->
                     self.UpdateGlobalFiatBalanceSum fiatBalances fiatLabel
                     RedrawCircleView readOnly resolvedBalances
                 )
@@ -456,7 +456,7 @@ type BalancesPage(state: FrontendHelpers.IGlobalAppState,
                     true
 
             if shouldNotOpenNewPage then
-                MainThread.BeginInvokeOnMainThread(fun _ ->
+                FrontendHelpers.RunOnMainThread(fun _ ->
                     totalCurrentFiatAmountFrame.IsVisible <- false
                     currentChartView.IsVisible <- false
                     totalOtherFiatAmountFrame.IsVisible <- true
@@ -577,7 +577,7 @@ type BalancesPage(state: FrontendHelpers.IGlobalAppState,
         let allReadOnlyAccountFiatBalances =
             readOnlyBalanceStates.Select(fun balanceState -> balanceState.FiatAmount) |> List.ofSeq
 
-        MainThread.BeginInvokeOnMainThread(fun _ ->
+        FrontendHelpers.RunOnMainThread(fun _ ->
             self.AssignColorLabels true
             if startWithReadOnlyAccounts then
                 self.AssignColorLabels false

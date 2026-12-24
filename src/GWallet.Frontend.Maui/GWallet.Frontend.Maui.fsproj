@@ -4,7 +4,7 @@
     <!-- NOTE: when making changes to the lines below, maybe remove CheckEolWorkloads tag too -->
     <TargetFrameworks>net8.0-android;net8.0-ios;net8.0-maccatalyst</TargetFrameworks>
     <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net8.0-windows10.0.19041.0</TargetFrameworks> 
-    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('linux'))">net8.0-gtk</TargetFrameworks>
+    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('linux'))">net10.0</TargetFrameworks>
     <!-- Uncomment to also build the tizen app. You will need to install tizen by following this: https://github.com/Samsung/Tizen.NET -->
     <!-- <TargetFrameworks>$(TargetFrameworks);net6.0-tizen</TargetFrameworks> -->
 
@@ -46,21 +46,19 @@
     <MtouchExtraArgs>$(MtouchExtraArgs) --weak-framework=NewsstandKit</MtouchExtraArgs>
   </PropertyGroup>
 
-  <PropertyGroup Condition="$(TargetPlatformIdentifier) == 'gtk'">
+  <PropertyGroup Condition="$(TargetPlatformIdentifier) == ''">
     <UseMaui>false</UseMaui>
     <GtkProjectFolder>Platforms\Gtk\</GtkProjectFolder>
+    <DefineConstants>GTK;GTK4</DefineConstants>
+    <!-- skip deprecation warnings for now -->
+    <WarningsNotAsErrors>FS0044</WarningsNotAsErrors>
   </PropertyGroup>
 
-  <ItemGroup Condition="$(TargetPlatformIdentifier) == 'gtk'">
+  <ItemGroup Condition="$(TargetPlatformIdentifier) == ''">
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="6.0.0" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="3.1.5" />
-    <PackageReference Include="Lima.AspNetCore.Components.WebView" Version="8.0.40--date20261223-0129.git-b016ffd" />
-    <PackageReference Include="Lima.Essentials" Version="8.0.40--date20261223-0129.git-b016ffd" />
-    <PackageReference Include="Lima.Controls.Core" Version="8.0.40--date20261223-0129.git-b016ffd" />
-    <PackageReference Include="Lima.Controls.Xaml" Version="8.0.40--date20261223-0129.git-b016ffd" />
-    <PackageReference Include="Lima.Core" Version="8.0.40--date20261223-0129.git-b016ffd" />
-    <PackageReference Include="Lima.Controls.Compatibility" Version="8.0.40--date20261223-0129.git-b016ffd" />
-    <PackageReference Include="Lima.Controls.Foldable" Version="8.0.40--date20261223-0129.git-b016ffd" />
+    <PackageReference Include="Microsoft.Maui.Platforms.Linux.Gtk4" Version="0.1.0-preview.19.26623.4" />
+    <PackageReference Include="Microsoft.Maui.Platforms.Linux.Gtk4.Essentials" Version="0.1.0-preview.19.26623.4" />
   </ItemGroup>
 
   <ItemGroup>
@@ -211,21 +209,22 @@
 
   <ItemGroup>
     <PackageReference Include="FSharp.Core" Version="6.0.3" />
-    <PackageReference Include="Microsoft.Maui.Controls" Version="8.0.21" />
-    <PackageReference Update="Microsoft.Extensions.DependencyInjection" Version="8.0.0" />
   </ItemGroup>
   
-  <ItemGroup Condition="$(TargetPlatformIdentifier) != 'gtk'">
+  <ItemGroup Condition="$(TargetPlatformIdentifier) != ''">
+    <PackageReference Include="Microsoft.Maui.Controls" Version="8.0.21" />
+    <PackageReference Update="Microsoft.Extensions.DependencyInjection" Version="8.0.0" />
     <PackageReference Include="ZXing.Net.Maui" Version="0.2.0-preview.2" />
     <PackageReference Include="ZXing.Net.Maui.Controls" Version="0.2.0-preview.2" />
   </ItemGroup>
-  
-  <ItemGroup Condition="$(TargetPlatformIdentifier) == 'gtk'">
-    <PackageReference Include="Lima.ZXing" Version="8.0.40--date20261223-0129.git-b016ffd" />
-    <PackageReference Include="Lima.ZXing.Controls" Version="8.0.40--date20261223-0129.git-b016ffd" />
+
+  <ItemGroup Condition="$(TargetPlatformIdentifier) == ''">
+    <PackageReference Update="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
+    <PackageReference Include="ZXing.Net.Maui" Version="0.10.4" />
+    <PackageReference Include="ZXing.Net.Maui.Controls" Version="0.10.4" />
   </ItemGroup>
 
-  <ItemGroup Condition="$(TargetPlatformIdentifier) == 'gtk'">
+  <ItemGroup Condition="$(TargetPlatformIdentifier) == ''">
     <Compile Include="$(GtkProjectFolder)GtkApp.fs" />
     <Compile Include="$(GtkProjectFolder)Program.fs" />
   </ItemGroup>

@@ -92,6 +92,14 @@ module FrontendHelpers =
     // these days cryptos are not so volatile, so 30mins should be good...
     let internal TimeSpanToConsiderExchangeRateOutdated = TimeSpan.FromMinutes 30.0
 
+    let RunOnMainThread (action: unit -> unit): unit =
+#if GTK4
+        let uiContext = System.Threading.SynchronizationContext.Current
+        uiContext.Post((fun _ -> action()), null)
+#else
+        MainThread.BeginInvokeOnMainThread action
+#endif
+
     let MaybeReturnOutdatedMarkForOldDate (date: DateTime) =
         if (date + TimeSpanToConsiderExchangeRateOutdated < DateTime.UtcNow) then
             ExchangeOutdatedVisualElement
@@ -141,7 +149,7 @@ module FrontendHelpers =
             | Fresh(amount) ->
                 match maybeFrame, currency, amount with
                 | Some frame, Currency.SAI, 0m ->
-                    MainThread.BeginInvokeOnMainThread(fun _ ->
+                    RunOnMainThread(fun _ ->
                         frame.IsVisible <- false
                     )
                 | _ -> ()
@@ -165,7 +173,7 @@ module FrontendHelpers =
                         SPrintF2 "%s %A" cryptoAmount unit.Caption
                 let fiatAmount,fiatAmountStr = BalanceInUsdString balanceAmount usdRate
                 cryptoAmountStr,fiatAmount,fiatAmountStr
-        MainThread.BeginInvokeOnMainThread(fun _ ->
+        RunOnMainThread(fun _ ->
             balanceLabel.Text <- balanceAmountStr
             fiatBalanceLabel.Text <- fiatAmountStr
         )
@@ -235,7 +243,7 @@ module FrontendHelpers =
         }
         let fullJob =
             let UpdateProgressBar (progressBar: StackLayout) =
-                MainThread.BeginInvokeOnMainThread(fun _ ->
+                RunOnMainThread(fun _ ->
                     let progressBarChildren =
 #if XAMARIN
                         progressBar.Children
@@ -298,7 +306,7 @@ module FrontendHelpers =
                 else
                     true
             if shouldCrash then
-                MainThread.BeginInvokeOnMainThread(fun _ ->
+                RunOnMainThread(fun _ ->
                     raise ex
                     LastResortBail()
                 )
@@ -328,7 +336,7 @@ module FrontendHelpers =
         } |> Async.Start
 
     let SwitchToNewPage (currentPage: Page) (createNewPage: unit -> Page) (navBar: bool): unit =
-        MainThread.BeginInvokeOnMainThread(fun _ ->
+        RunOnMainThread(fun _ ->
             let newPage = createNewPage ()
             
             NavigationPage.SetHasNavigationBar(newPage, false)
@@ -349,7 +357,7 @@ module FrontendHelpers =
         )
 
     let SwitchToNewPageDiscardingCurrentOne (currentPage: Page) (createNewPage: unit -> Page): unit =
-        MainThread.BeginInvokeOnMainThread(fun _ ->
+        RunOnMainThread(fun _ ->
             let newPage = createNewPage ()
             NavigationPage.SetHasNavigationBar(newPage, false)
 
@@ -376,7 +384,7 @@ module FrontendHelpers =
         button.Text <- newText
         Task.Run(fun _ ->
             Task.Delay(TimeSpan.FromSeconds(2.0)).Wait()
-            MainThread.BeginInvokeOnMainThread(fun _ ->
+            RunOnMainThread(fun _ ->
                 button.Text <- initialText
                 button.IsEnabled <- true
             )
@@ -557,9 +565,22 @@ module FrontendHelpers =
 #if XAMARIN
         Device.StartTimer(interval, Func<bool> action)
 #else
+#if GTK4
+        let uiContext = System.Threading.SynchronizationContext.Current
+
+        async {
+            let mutable running = true
+            while running do
+                do! Async.Sleep(int interval.TotalMilliseconds)
+                do! Async.SwitchToContext(uiContext)
+                running <- action()
+        }
+        |> Async.Start
+#else
         let timer = Application.Current.Dispatcher.CreateTimer(Interval = interval, IsRepeating = true)
         timer.Tick.Add(fun _ ->
             if not <| action() then timer.Stop() )
         timer.Start()
+#endif
 #endif
     let DefaultDesktopWindowSize = 500, 1000

@@ -162,7 +162,7 @@ type ReceivePage(account: IAccount,
 
         let backButton = Button(Text = "< Go back")
         backButton.Clicked.Subscribe(fun _ ->
-            MainThread.BeginInvokeOnMainThread(fun _ ->
+            FrontendHelpers.RunOnMainThread(fun _ ->
                 balancesPage.Navigation.PopAsync() |> FrontendHelpers.DoubleCheckCompletion
             )
         ) |> ignore

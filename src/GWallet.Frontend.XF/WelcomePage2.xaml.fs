@@ -44,7 +44,7 @@ type WelcomePage2(state: FrontendHelpers.IGlobalAppState, masterPrivateKeyGenera
             else
                 "Finishing..."
 
-        MainThread.BeginInvokeOnMainThread(fun _ ->
+        FrontendHelpers.RunOnMainThread(fun _ ->
             password.IsEnabled <- enabled
             passwordConfirmation.IsEnabled <- enabled
             finishButton.IsEnabled <- enabled

@@ -69,7 +69,7 @@ type LoadingPage(state: FrontendHelpers.IGlobalAppState, showLogoFirst: bool) as
     let mutable keepAnimationTimerActive = true
 
     let UpdateDotsLabel() =
-        MainThread.BeginInvokeOnMainThread(fun _ ->
+        FrontendHelpers.RunOnMainThread(fun _ ->
             let currentCountPlusOne = loadingLabel.Text.Count(fun x -> x = '.') + 1
             let dotsCount =
                 if currentCountPlusOne > dotsMaxCount then
@@ -82,7 +82,7 @@ type LoadingPage(state: FrontendHelpers.IGlobalAppState, showLogoFirst: bool) as
         keepAnimationTimerActive
 
     let ShowLoadingText() =
-        MainThread.BeginInvokeOnMainThread(fun _ ->
+        FrontendHelpers.RunOnMainThread(fun _ ->
             mainLayout.VerticalOptions <- LayoutOptions.Center
             mainLayout.Padding <- Thickness(20.,0.,20.,50.)
             logoImg.IsVisible <- false
@@ -134,7 +134,7 @@ type LoadingPage(state: FrontendHelpers.IGlobalAppState, showLogoFirst: bool) as
 
     member self.Init (): unit =
         if showLogoFirst then
-            MainThread.BeginInvokeOnMainThread(fun _ ->
+            FrontendHelpers.RunOnMainThread(fun _ ->
 #if !XAMARIN && GTK
                 logoImg.WidthRequest <- float(logoImageSizeInPixels) / 2.0
                 logoImg.HeightRequest <- float(logoImageSizeInPixels) / 2.0
@@ -153,4 +153,3 @@ type LoadingPage(state: FrontendHelpers.IGlobalAppState, showLogoFirst: bool) as
             ShowLoadingText()
 
             self.Transition()
-

@@ -41,10 +41,16 @@ type WelcomePage(state: FrontendHelpers.IGlobalAppState) =
     let middleDateEighteenYearsAgo = DateTime(eighteenYearsAgo, 6, 15)
 
     let MaybeEnableNextButton () =
+        let isDateInsideInterval =
+            match (Option.ofNullable dobDatePicker.Date,
+                Option.ofNullable dobDatePicker.MinimumDate,
+                Option.ofNullable dobDatePicker.MaximumDate) with
+            | Some date, Some minimumDate, Some maximumDate -> 
+                date >= minimumDate && date < maximumDate
+            | _ -> false
         let isEnabled = passphraseEntry.Text <> null && passphraseEntry.Text.Length > 0 &&
                         passphraseConfirmationEntry.Text <> null && passphraseConfirmationEntry.Text.Length > 0 &&
-                        emailEntry.Text <> null && emailEntry.Text.Length > 0 &&
-                        dobDatePicker.Date >= dobDatePicker.MinimumDate && dobDatePicker.Date < dobDatePicker.MaximumDate
+                        emailEntry.Text <> null && emailEntry.Text.Length > 0 && isDateInsideInterval
 
         nextButton.IsEnabled <- isEnabled
 
@@ -99,7 +105,7 @@ type WelcomePage(state: FrontendHelpers.IGlobalAppState) =
             else
                 "Loading..."
 
-        MainThread.BeginInvokeOnMainThread(fun _ ->
+        FrontendHelpers.RunOnMainThread(fun _ ->
             passphraseEntry.IsEnabled <- enabled
             passphraseConfirmationEntry.IsEnabled <- enabled
             dobDatePicker.IsEnabled <- enabled
@@ -136,7 +142,10 @@ type WelcomePage(state: FrontendHelpers.IGlobalAppState) =
                     let! mainThreadSynchContext =
                         Async.AwaitTask <| MainThread.GetMainThreadSynchronizationContextAsync()
                     do! Async.SwitchToContext mainThreadSynchContext
-                    let dateTime = dobDatePicker.Date
+                    let dateTime = 
+                        match Option.ofNullable dobDatePicker.Date with
+                        | Some date -> date
+                        | None -> failwith "dobDatePicker.Date must not be null"
                     ToggleInputWidgetsEnabledOrDisabled false
                     do! Async.SwitchToThreadPool()
                     let masterPrivKeyTask =
@@ -149,7 +158,10 @@ type WelcomePage(state: FrontendHelpers.IGlobalAppState) =
                     do! FrontendHelpers.SwitchToNewPageDiscardingCurrentOneAsync self welcomePage
                 }
 
-        if dobDatePicker.Date.Date = middleDateEighteenYearsAgo.Date then
+        let date =
+            Option.ofNullable dobDatePicker.Date
+            |> Option.map (fun dateTime -> dateTime.Date)
+        if date = Some middleDateEighteenYearsAgo.Date then
             let displayTask =
                 self.DisplayAlert("Alert", "The field for Date of Birth has not been set, are you sure?", "Yes, the date is correct", "Cancel")
             async {

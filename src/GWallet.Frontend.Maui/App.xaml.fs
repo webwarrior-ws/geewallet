@@ -3,6 +3,10 @@
 open Microsoft.Maui
 open Microsoft.Maui.Controls
 open Microsoft.Maui.Controls.Xaml
+#if GTK4
+open Microsoft.Maui.Platforms.Linux.Gtk4.Platform
+open Microsoft.Maui.Hosting
+#endif
 
 type App() as this =
     inherit Application()
@@ -16,15 +20,25 @@ type App() as this =
         style.Setters.Add(Button.PaddingProperty, 4.0)
         this.Resources.Add(style)
 #endif
+#if !GTK4
     do this.MainPage <- Initialization.LandingPage()
+#endif
 
 #if GTK
     override _.CreateWindow(activationState) = 
+#if !GTK4
         let window = base.CreateWindow(activationState)
         window.Created.Add(fun _ -> 
-            let gtkWindow = MauiGtkApplication.Current.MainWindow
+            let gtkWindow = GtkMauiApplication.Current.MainWindow
             gtkWindow.Resize FrontendHelpers.DefaultDesktopWindowSize
         )
         window.Title <- GWallet.Backend.Config.AppName
         window
+#else
+        ignore activationState
+        Window(
+            Initialization.LandingPage(),
+            Title = GWallet.Backend.Config.AppName
+        )
+#endif
 #endif
