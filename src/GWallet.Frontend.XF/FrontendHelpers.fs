@@ -11,7 +11,6 @@ open System.Threading.Tasks
 open Microsoft.Maui
 open Microsoft.Maui.Graphics
 open Microsoft.Maui.Controls
-open Microsoft.Maui.ApplicationModel
 open Microsoft.Maui.Layouts
 
 open ZXing.Net.Maui
@@ -29,6 +28,18 @@ open ZXing.Net.Mobile.Forms
 open Fsdk
 open GWallet.Backend
 open GWallet.Backend.FSharpUtil.UwpHacks
+
+#if !NET10_0_OR_GREATER
+// Xamarin.Forms and MAUI 8 use the original name for both overloads.
+[<AutoOpen>]
+module internal PageExtensions =
+    type Page with
+        member page.DisplayAlertAsync(title, message, cancel) =
+            page.DisplayAlert(title, message, cancel)
+
+        member page.DisplayAlertAsync(title, message, accept: string, cancel: string) =
+            page.DisplayAlert(title, message, accept, cancel)
+#endif
 
 type BalanceWidgets =
     {
@@ -93,12 +104,18 @@ module FrontendHelpers =
     let internal TimeSpanToConsiderExchangeRateOutdated = TimeSpan.FromMinutes 30.0
 
     let RunOnMainThread (action: unit -> unit): unit =
-#if GTK4
-        let uiContext = System.Threading.SynchronizationContext.Current
-        uiContext.Post((fun _ -> action()), null)
+#if XAMARIN
+        MainThread.BeginInvokeOnMainThread(Action action)
 #else
-        MainThread.BeginInvokeOnMainThread action
+        // A background caller has no UI SynchronizationContext. MAUI's
+        // dispatcher belongs to the application, including on GTK4.
+        Application.Current.Dispatcher.Dispatch(Action action) |> ignore
 #endif
+
+    let SwitchToMainThread() =
+        Async.FromContinuations(fun (resume, _, _) ->
+            RunOnMainThread(fun () -> resume ())
+        )
 
     let MaybeReturnOutdatedMarkForOldDate (date: DateTime) =
         if (date + TimeSpanToConsiderExchangeRateOutdated < DateTime.UtcNow) then
@@ -565,22 +582,9 @@ module FrontendHelpers =
 #if XAMARIN
         Device.StartTimer(interval, Func<bool> action)
 #else
-#if GTK4
-        let uiContext = System.Threading.SynchronizationContext.Current
-
-        async {
-            let mutable running = true
-            while running do
-                do! Async.Sleep(int interval.TotalMilliseconds)
-                do! Async.SwitchToContext(uiContext)
-                running <- action()
-        }
-        |> Async.Start
-#else
         let timer = Application.Current.Dispatcher.CreateTimer(Interval = interval, IsRepeating = true)
         timer.Tick.Add(fun _ ->
             if not <| action() then timer.Stop() )
         timer.Start()
-#endif
 #endif
     let DefaultDesktopWindowSize = 500, 1000

@@ -156,22 +156,6 @@ type BalancesPage(state: FrontendHelpers.IGlobalAppState,
                                             tail
                                             totalFiatAmountLabel
 
-    let rec FindCryptoBalances (cryptoBalanceClassId: string) (layout: Grid) 
-                               (elements: List<View>) (resultsSoFar: List<Frame>): List<Frame> =
-        match elements with
-        | [] -> resultsSoFar
-        | head::tail ->
-            match head with
-            | :? Frame as frame ->
-                let newResults =
-                    if frame.ClassId = cryptoBalanceClassId then
-                        frame::resultsSoFar
-                    else
-                        resultsSoFar
-                FindCryptoBalances cryptoBalanceClassId layout tail newResults
-            | _ ->
-                FindCryptoBalances cryptoBalanceClassId layout tail resultsSoFar
-
     let GetAmountOrDefault maybeAmount =
         match maybeAmount with
         | NotFresh NotAvailable ->
@@ -246,15 +230,11 @@ type BalancesPage(state: FrontendHelpers.IGlobalAppState,
             contentLayout.Children |> Seq.choose (function :? View as view -> Some view | _ -> None) |> List.ofSeq
 #endif
 
-        let activeCryptoBalances = FindCryptoBalances activeCurrencyClassId 
-                                                      contentLayout 
-                                                      contentLayoutChildrenList
-                                                      List.Empty
+        let FindCryptoBalances classId =
+            contentLayoutChildrenList |> List.filter (fun view -> view.ClassId = classId)
 
-        let inactiveCryptoBalances = FindCryptoBalances inactiveCurrencyClassId 
-                                                        contentLayout 
-                                                        contentLayoutChildrenList
-                                                        List.Empty
+        let activeCryptoBalances = FindCryptoBalances activeCurrencyClassId
+        let inactiveCryptoBalances = FindCryptoBalances inactiveCurrencyClassId
 
         contentLayout.BatchBegin()                      
 
@@ -439,8 +419,8 @@ type BalancesPage(state: FrontendHelpers.IGlobalAppState,
         let switchingToReadOnly = not readOnly
 
         let totalCurrentFiatAmountFrame,totalOtherFiatAmountFrame =
-            mainLayout.FindByName<Frame> totalCurrentFiatAmountFrameName,
-            mainLayout.FindByName<Frame> totalOtherFiatAmountFrameName
+            mainLayout.FindByName<View> totalCurrentFiatAmountFrameName,
+            mainLayout.FindByName<View> totalOtherFiatAmountFrameName
 
         let currentChartView,otherChartView =
             mainLayout.FindByName<CircleChartView> currentChartViewName,
@@ -565,7 +545,7 @@ type BalancesPage(state: FrontendHelpers.IGlobalAppState,
 // On Maui/GTK, adding gesture recognizer directly to label doesn't work, 
 // so we add it to encompassing frame as a workaround.
 #if !XAMARIN
-        let footerLabelFrame = mainLayout.FindByName<Frame> "footerLabelFrame"
+        let footerLabelFrame = mainLayout.FindByName<View> "footerLabelFrame"
         footerLabelFrame.GestureRecognizers.Add tapGestureRecognizer
 #else        
         let footerLabel = mainLayout.FindByName<Label> "footerLabel"

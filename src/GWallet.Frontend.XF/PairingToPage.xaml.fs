@@ -10,7 +10,6 @@ open System.Linq
 #if !XAMARIN
 open Microsoft.Maui.Controls
 open Microsoft.Maui.Controls.Xaml
-open Microsoft.Maui.ApplicationModel
 open Microsoft.Maui.Devices
 
 open ZXing.Net.Maui.Controls
@@ -89,7 +88,7 @@ type PairingToPage(balancesPage: Page,
                 SPrintF1 "Invalid pairing info format (should be JSON). Did you pair a QR-code from another %s instance?"
                     Config.AppName
             FrontendHelpers.RunOnMainThread(fun _ ->
-                self.DisplayAlert("Alert", msg, "OK")
+                self.DisplayAlertAsync("Alert", msg, "OK")
                     |> FrontendHelpers.DoubleCheckCompletionNonGeneric
             )
         | Some watchWalletInfo ->

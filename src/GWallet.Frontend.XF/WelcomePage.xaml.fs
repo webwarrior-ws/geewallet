@@ -10,7 +10,6 @@ open System.Linq
 open Microsoft.Maui.Controls
 open Microsoft.Maui.Controls.Xaml
 open Microsoft.Maui.Networking
-open Microsoft.Maui.ApplicationModel
 #else
 open Xamarin.Forms
 open Xamarin.Forms.Xaml
@@ -40,12 +39,20 @@ type WelcomePage(state: FrontendHelpers.IGlobalAppState) =
     let eighteenYearsAgo = (DateTime.Now - TimeSpan.FromDays (365.25 * 18.)).Year
     let middleDateEighteenYearsAgo = DateTime(eighteenYearsAgo, 6, 15)
 
+    // DatePicker's dates became nullable in MAUI 10.
+    let DateOption date: Option<DateTime> =
+#if NET10_0_OR_GREATER
+        Option.ofNullable date
+#else
+        Some date
+#endif
+
     let MaybeEnableNextButton () =
         let isDateInsideInterval =
-            match (Option.ofNullable dobDatePicker.Date,
-                Option.ofNullable dobDatePicker.MinimumDate,
-                Option.ofNullable dobDatePicker.MaximumDate) with
-            | Some date, Some minimumDate, Some maximumDate -> 
+            match DateOption dobDatePicker.Date,
+                  DateOption dobDatePicker.MinimumDate,
+                  DateOption dobDatePicker.MaximumDate with
+            | Some date, Some minimumDate, Some maximumDate ->
                 date >= minimumDate && date < maximumDate
             | _ -> false
         let isEnabled = passphraseEntry.Text <> null && passphraseEntry.Text.Length > 0 &&
@@ -126,60 +133,36 @@ type WelcomePage(state: FrontendHelpers.IGlobalAppState) =
     new() = WelcomePage(DummyPageConstructorHelper.GlobalFuncToRaiseExceptionIfUsedAtRuntime())
 
     member self.OnNextButtonClicked(_sender: Object, _args: EventArgs) =
-        let submit () =
+        let submit dateTime = async {
+            do! FrontendHelpers.SwitchToMainThread()
             match VerifyPassphraseIsGoodAndSecureEnough() with
             | Some warning ->
-                async {
-                    do!
-                        (fun () ->
-                            self.DisplayAlert("Alert", warning, "OK")
-                        )
-                        |> MainThread.InvokeOnMainThreadAsync
-                        |> Async.AwaitTask
-                }
+                do! self.DisplayAlertAsync("Alert", warning, "OK") |> Async.AwaitTask
             | None ->
-                async {
-                    let! mainThreadSynchContext =
-                        Async.AwaitTask <| MainThread.GetMainThreadSynchronizationContextAsync()
-                    do! Async.SwitchToContext mainThreadSynchContext
-                    let dateTime = 
-                        match Option.ofNullable dobDatePicker.Date with
-                        | Some date -> date
-                        | None -> failwith "dobDatePicker.Date must not be null"
-                    ToggleInputWidgetsEnabledOrDisabled false
-                    do! Async.SwitchToThreadPool()
-                    let masterPrivKeyTask =
-                        Account.GenerateMasterPrivateKey passphraseEntry.Text dateTime (emailEntry.Text.ToLower())
-                            |> Async.StartAsTask
-                    do! Async.SwitchToContext mainThreadSynchContext
-                    let welcomePage () =
-                        WelcomePage2 (state, masterPrivKeyTask)
-                            :> Page
-                    do! FrontendHelpers.SwitchToNewPageDiscardingCurrentOneAsync self welcomePage
-                }
+                ToggleInputWidgetsEnabledOrDisabled false
+                let masterPrivKeyTask =
+                    Account.GenerateMasterPrivateKey passphraseEntry.Text dateTime (emailEntry.Text.ToLower())
+                        |> Async.StartAsTask
+                let welcomePage () =
+                    WelcomePage2 (state, masterPrivKeyTask) :> Page
+                do! FrontendHelpers.SwitchToNewPageDiscardingCurrentOneAsync self welcomePage
+        }
 
-        let date =
-            Option.ofNullable dobDatePicker.Date
-            |> Option.map (fun dateTime -> dateTime.Date)
-        if date = Some middleDateEighteenYearsAgo.Date then
+        match DateOption dobDatePicker.Date with
+        | None -> MaybeEnableNextButton ()
+        | Some date when date.Date = middleDateEighteenYearsAgo.Date ->
             let displayTask =
-                self.DisplayAlert("Alert", "The field for Date of Birth has not been set, are you sure?", "Yes, the date is correct", "Cancel")
+                self.DisplayAlertAsync("Alert", "The field for Date of Birth has not been set, are you sure?", "Yes, the date is correct", "Cancel")
             async {
-                let! mainThreadSynchContext =
-                    Async.AwaitTask <| MainThread.GetMainThreadSynchronizationContextAsync()
-                do! Async.SwitchToContext mainThreadSynchContext
                 let! continueAnyway = Async.AwaitTask displayTask
                 if continueAnyway then
-                    do! submit()
-                    return ()
-                else
-                    return ()
+                    do! submit date
             } |> FrontendHelpers.DoubleCheckCompletionAsync false
-        else
-            submit () |> FrontendHelpers.DoubleCheckCompletionAsync false
+        | Some date ->
+            submit date |> FrontendHelpers.DoubleCheckCompletionAsync false
 
     member private self.DisplayInfo() =
-        self.DisplayAlert(
+        self.DisplayAlertAsync(
             "Info",
             SPrintF1 "Please note that %s is a brain-wallet, which means that this personal information is not registered in any server or any location outside your device, not even saved in your device. It will just be combined and hashed to generate a unique secret which is called a 'private key' which will allow you to recover your funds if you install the application again (in this or other device) later. \r\n\r\n(If it is your first time using this wallet and just want to test it quickly without any funds or low amounts, you can just input any data that is long enough to be considered valid.)"
                 Config.AppName,
@@ -187,8 +170,7 @@ type WelcomePage(state: FrontendHelpers.IGlobalAppState) =
         )
 
     member self.OnMoreInfoButtonClicked(_sender: Object, _args: EventArgs) =
-        self.DisplayInfo
-        |> MainThread.InvokeOnMainThreadAsync
+        self.DisplayInfo()
         |> FrontendHelpers.DoubleCheckCompletionNonGeneric
 
     member __.OnOkButtonClicked(_sender: Object, _args: EventArgs) =

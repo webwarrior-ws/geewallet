@@ -10,7 +10,6 @@ open System.Threading.Tasks
 #if !XAMARIN
 open Microsoft.Maui.Controls
 open Microsoft.Maui.Controls.Xaml
-open Microsoft.Maui.ApplicationModel
 #else
 open Xamarin.Forms
 open Xamarin.Forms.Xaml
@@ -57,7 +56,7 @@ type WelcomePage2(state: FrontendHelpers.IGlobalAppState, masterPrivateKeyGenera
 
     member self.OnFinishButtonClicked(_sender: Object, _args: EventArgs) =
         if password.Text <> passwordConfirmation.Text then
-            self.DisplayAlert("Alert", "Payment passwords don't match, please try again", "OK") |> ignore
+            self.DisplayAlertAsync("Alert", "Payment passwords don't match, please try again", "OK") |> ignore
         else
 
             ToggleInputWidgetsEnabledOrDisabled false

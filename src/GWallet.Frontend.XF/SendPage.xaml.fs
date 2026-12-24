@@ -12,7 +12,6 @@ open System.Threading.Tasks
 #if !XAMARIN
 open Microsoft.Maui.Controls
 open Microsoft.Maui.Controls.Xaml
-open Microsoft.Maui.ApplicationModel
 open Microsoft.Maui.Networking
 open Microsoft.Maui.Devices
 
@@ -278,10 +277,9 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
 
     member private self.ShowWarningAndEnableFormWidgetsAgain (msg: string) =
         let showAndEnableJob = async {
-            let! mainThreadSynchContext = Async.AwaitTask <| MainThread.GetMainThreadSynchronizationContextAsync()
             let displayTask = self.DisplayAlertAsync("Alert", msg, "OK")
             do! Async.AwaitTask displayTask
-            do! Async.SwitchToContext mainThreadSynchContext
+            do! FrontendHelpers.SwitchToMainThread()
             self.ToggleInputWidgetsEnabledOrDisabled true
         }
         FrontendHelpers.RunOnMainThread(fun _ ->
@@ -318,12 +316,11 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
             // TODO: allow linking to tx in a button or something?
 
             let showSuccessAndGoBack = async {
-                let! mainThreadSynchContext = Async.AwaitTask <| MainThread.GetMainThreadSynchronizationContextAsync()
                 let displayTask = self.DisplayAlertAsync("Success", "Transaction sent.", "OK")
                 let newReceivePage = newReceivePageFunc()
                 let navNewReceivePage = NavigationPage(newReceivePage)
                 do! Async.AwaitTask displayTask
-                do! Async.SwitchToContext mainThreadSynchContext
+                do! FrontendHelpers.SwitchToMainThread()
 #if XAMARIN
                 NavigationPage.SetHasNavigationBar(newReceivePage, false)
                 NavigationPage.SetHasNavigationBar(navNewReceivePage, false)
@@ -699,7 +696,6 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
                 let coldMsg =
                     "Account belongs to cold storage, so you'll need to scan this as a transaction proposal in the next page."
                 let showWarningAndGoForward = async {
-                    let! mainThreadSynchContext = Async.AwaitTask <| MainThread.GetMainThreadSynchronizationContextAsync()
                     let displayTask = self.DisplayAlertAsync("Alert", coldMsg, "OK")
                     let pairTransactionProposalPage =
                         PairingFromPage(self,
@@ -708,7 +704,7 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
                                         Some ("Next step", self:>FrontendHelpers.IAugmentablePayPage))
 
                     do! Async.AwaitTask displayTask
-                    do! Async.SwitchToContext mainThreadSynchContext
+                    do! FrontendHelpers.SwitchToMainThread()
 
                     // TODO: should switch the below somehow to use FrontendHelpers.SwitchToNewPage:
                     NavigationPage.SetHasNavigationBar(pairTransactionProposalPage, false)
@@ -767,12 +763,11 @@ type SendPage(account: IAccount, receivePage: Page, newReceivePageFunc: unit->Pa
 
     member private self.BroadcastTransaction (signedTransaction): unit =
         let afterSuccessfullBroadcastJob = async {
-            let! mainThreadSynchContext = Async.AwaitTask <| MainThread.GetMainThreadSynchronizationContextAsync()
             let displayTask = self.DisplayAlertAsync("Success", "Transaction sent.", "OK")
             let newReceivePage = newReceivePageFunc()
             let navNewReceivePage = NavigationPage newReceivePage
             do! Async.AwaitTask displayTask
-            do! Async.SwitchToContext mainThreadSynchContext
+            do! FrontendHelpers.SwitchToMainThread()
             NavigationPage.SetHasNavigationBar(newReceivePage, false)
             NavigationPage.SetHasNavigationBar(navNewReceivePage, false)
             receivePage.Navigation.RemovePage receivePage
