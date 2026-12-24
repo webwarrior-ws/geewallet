@@ -1,20 +1,13 @@
 namespace GWallet.Frontend.Maui
 
-open System
-open System.Threading.Tasks
-open GLib
-open Microsoft.Extensions.Hosting
-open Microsoft.Maui
-open Microsoft.Maui.Hosting
-
-module Program = 
+module Program =
     [<EntryPoint>]
-    let main args = 
+    let main args =
         match args with
         | [||] ->
             let app = new GtkApp()
             app.Run args
-            0
+            System.Environment.ExitCode
         | [| "--version" |] ->
             printfn
                 "%s v%s"

@@ -2,9 +2,9 @@
 
   <PropertyGroup>
     <!-- NOTE: when making changes to the lines below, maybe remove CheckEolWorkloads tag too -->
-    <TargetFrameworks>net8.0-android;net8.0-ios;net8.0-maccatalyst</TargetFrameworks>
+    <TargetFramework Condition="$([MSBuild]::IsOSPlatform('linux'))">net10.0</TargetFramework>
+    <TargetFrameworks Condition="!$([MSBuild]::IsOSPlatform('linux'))">net8.0-android;net8.0-ios;net8.0-maccatalyst</TargetFrameworks>
     <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net8.0-windows10.0.19041.0</TargetFrameworks> 
-    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('linux'))">net10.0</TargetFrameworks>
     <!-- Uncomment to also build the tizen app. You will need to install tizen by following this: https://github.com/Samsung/Tizen.NET -->
     <!-- <TargetFrameworks>$(TargetFrameworks);net6.0-tizen</TargetFrameworks> -->
 
@@ -46,19 +46,18 @@
     <MtouchExtraArgs>$(MtouchExtraArgs) --weak-framework=NewsstandKit</MtouchExtraArgs>
   </PropertyGroup>
 
-  <PropertyGroup Condition="$(TargetPlatformIdentifier) == ''">
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
     <UseMaui>false</UseMaui>
     <GtkProjectFolder>Platforms\Gtk\</GtkProjectFolder>
-    <DefineConstants>GTK;GTK4</DefineConstants>
-    <!-- skip deprecation warnings for now -->
-    <WarningsNotAsErrors>FS0044</WarningsNotAsErrors>
+    <DefineConstants>$(DefineConstants);GTK;GTK4</DefineConstants>
+    <EnableDefaultMauiResourceItems>false</EnableDefaultMauiResourceItems>
   </PropertyGroup>
 
-  <ItemGroup Condition="$(TargetPlatformIdentifier) == ''">
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="6.0.0" />
-    <PackageReference Include="Microsoft.Extensions.Hosting" Version="3.1.5" />
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
     <PackageReference Include="Microsoft.Maui.Platforms.Linux.Gtk4" Version="0.1.0-preview.19.26623.4" />
     <PackageReference Include="Microsoft.Maui.Platforms.Linux.Gtk4.Essentials" Version="0.1.0-preview.19.26623.4" />
+    <PackageReference Include="ZXing.Net.Maui" Version="0.10.4" />
+    <PackageReference Include="ZXing.Net.Maui.Controls" Version="0.10.4" />
   </ItemGroup>
 
   <ItemGroup>
@@ -139,15 +138,29 @@
     </EmbeddedResource>
   </ItemGroup>
 
+  <!-- Share the Xamarin.Forms pages, but embed MAUI XAML under the resource
+       names expected by LoadFromXaml, even for a direct dotnet build. -->
   <ItemGroup>
-    <EmbeddedResource Include="PairingFromPage.xaml" />
-    <EmbeddedResource Include="PairingToPage.xaml" />
-    <EmbeddedResource Include="SendPage.xaml" />
-    <EmbeddedResource Include="ReceivePage.xaml" />
-    <EmbeddedResource Include="BalancesPage.xaml" />
-    <EmbeddedResource Include="LoadingPage.xaml" />
-    <EmbeddedResource Include="WelcomePage.xaml" />
-    <EmbeddedResource Include="WelcomePage2.xaml" />
+    <SharedPage Include="..\GWallet.Frontend.XF\*Page*.xaml" />
+  </ItemGroup>
+
+  <Target Name="GenerateMauiPages" BeforeTargets="AssignTargetPaths">
+    <WriteLinesToFile File="$(IntermediateOutputPath)%(SharedPage.Filename).xaml"
+                      Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="$([MSBuild]::Escape($([System.IO.File]::ReadAllText('%(SharedPage.FullPath)')
+                        .Replace('http://xamarin.com/schemas/2014/forms', 'http://schemas.microsoft.com/dotnet/2021/maui')
+                        .Replace('clr-namespace:ZXing.Net.Mobile.Forms;assembly=ZXing.Net.Mobile.Forms', 'clr-namespace:ZXing.Net.Maui.Controls;assembly=ZXing.Net.MAUI.Controls')
+                        .Replace('GWallet.Frontend.XF', 'GWallet.Frontend.Maui')
+                        .Replace('ZXingBarcodeImageView', 'BarcodeGeneratorView'))))" />
+    <ItemGroup>
+      <EmbeddedResource Include="@(SharedPage->'$(IntermediateOutputPath)%(Filename).xaml')">
+        <LogicalName>$(RootNamespace).%(Filename).xaml</LogicalName>
+      </EmbeddedResource>
+      <FileWrites Include="@(SharedPage->'$(IntermediateOutputPath)%(Filename).xaml')" />
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
     <Compile Include="..\GWallet.Frontend.XF\Controls\CircleChartView.fs" />
     <Compile Include="..\GWallet.Frontend.XF\FrontendHelpers.fs" />
     <Compile Include="..\GWallet.Frontend.XF\GlobalState.fs" />
@@ -205,26 +218,17 @@
     <Compile Include="Resources\Styles\Styles.fs" />
   </ItemGroup>
 
-  <ItemGroup />
-
   <ItemGroup>
     <PackageReference Include="FSharp.Core" Version="6.0.3" />
   </ItemGroup>
   
   <ItemGroup Condition="$(TargetPlatformIdentifier) != ''">
     <PackageReference Include="Microsoft.Maui.Controls" Version="8.0.21" />
-    <PackageReference Update="Microsoft.Extensions.DependencyInjection" Version="8.0.0" />
     <PackageReference Include="ZXing.Net.Maui" Version="0.2.0-preview.2" />
     <PackageReference Include="ZXing.Net.Maui.Controls" Version="0.2.0-preview.2" />
   </ItemGroup>
 
-  <ItemGroup Condition="$(TargetPlatformIdentifier) == ''">
-    <PackageReference Update="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
-    <PackageReference Include="ZXing.Net.Maui" Version="0.10.4" />
-    <PackageReference Include="ZXing.Net.Maui.Controls" Version="0.10.4" />
-  </ItemGroup>
-
-  <ItemGroup Condition="$(TargetPlatformIdentifier) == ''">
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
     <Compile Include="$(GtkProjectFolder)GtkApp.fs" />
     <Compile Include="$(GtkProjectFolder)Program.fs" />
   </ItemGroup>
