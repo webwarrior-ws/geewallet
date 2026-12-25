@@ -65,6 +65,7 @@ let filesToBumpFullVersion: seq<string> =
         "src/GWallet.Backend/Properties/CommonAssemblyInfo.fs"
         "src/GWallet.Frontend.ConsoleApp/GWallet.Frontend.ConsoleApp.fsproj"
         "snap/snapcraft.yaml"
+        "snap/local/snapcraft_maui.yaml"
         "src/GWallet.Frontend.XF.UWP/Package.appxmanifest"
     ]
 
@@ -79,49 +80,9 @@ let filesToGitAdd: seq<string> =
     else
         filesToBumpFullVersion
 
-let replaceScript =
-    let cloneDir = Path.Combine(rootDir.FullName, "conventions")
-    let targetPath = Path.Combine(cloneDir, "scripts", "replace.fsx")
-    if not (Directory.Exists cloneDir) then
-        let url = "https://github.com/tarsgate/conventions.git"
-        let gitClone =
-            {
-                Command = "git"
-                Arguments = sprintf "clone %s \"%s\"" url cloneDir
-            }
-        Process.Execute(gitClone, Echo.Off).UnwrapDefault(throwWhenWarnings=false) |> ignore<string>
-    FileInfo targetPath
-
 let Replace file fromStr toStr =
-    let baseReplaceCommand =
-#if !LEGACY_FRAMEWORK
-        {
-            Command = "dotnet"
-            Arguments = sprintf "fsi %s" replaceScript.FullName
-        }
-#else
-        match Misc.GuessPlatform() with
-        | Misc.Platform.Windows ->
-            {
-                Command = Path.Combine(rootDir.FullName, "scripts", "fsi.bat")
-                Arguments = replaceScript.FullName
-            }
-        | _ ->
-            {
-                Command = replaceScript.FullName
-                Arguments = String.Empty
-            }
-#endif
-    let proc =
-        {
-            baseReplaceCommand with
-                Arguments = sprintf "%s --file=%s %s %s"
-                                baseReplaceCommand.Arguments
-                                file
-                                fromStr
-                                toStr
-        }
-    Process.Execute(proc, Echo.All).UnwrapDefault() |> ignore<string>
+    let target = FileInfo(Path.Combine(rootDir.FullName, file))
+    Misc.ReplaceTextInFile target fromStr toStr
 
 
 let Bump(toStable: bool): Version*Version =
@@ -161,10 +122,10 @@ let Bump(toStable: bool): Version*Version =
     for file in filesToBumpFullVersion do
         Replace file (fullVersion.ToString()) (newFullVersion.ToString())
 
-    for file in filesToBumpFullVersion do
+    for file in filesToBumpMiniVersion do
         Replace file
-                (sprintf "versionCode=\\\"%s\\\"" (androidVersion.ToString()))
-                (sprintf "versionCode=\\\"%s\\\"" (newVersion.ToString()))
+                (sprintf "versionCode=\"%d\"" androidVersion)
+                (sprintf "versionCode=\"%d\"" newVersion)
 
     fullVersion,newFullVersion
 
@@ -314,10 +275,6 @@ let RunUpdateServers () =
     Process.Execute(gitCommit, Echo.Off).UnwrapDefault() |> ignore<string>
     GitDiff()
 
-
-if not replaceScript.Exists then
-    Console.Error.WriteLine(sprintf "Expected replace.fsx at %s. Check the conventions checkout." replaceScript.FullName)
-    Environment.Exit 1
 
 GitDiff()
 if not isAuto then

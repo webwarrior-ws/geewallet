@@ -1056,6 +1056,13 @@ jobs:
       uses: actions/setup-dotnet@v5
       with:
         dotnet-version: '8.0.x'
+    # bump.fsx requires a clean checkout. Pin the build SDK only after the
+    # bump, since dotnet new globaljson overwrites the tracked global.json.
+    - &bump_snap_version
+      name: Bump snap version
+      run: |
+        git submodule foreach git fetch --all && git submodule sync --recursive && git submodule update --init --recursive
+        dotnet fsi ./scripts/snap_bump.fsx
     - name: Pin .NET SDK for this snap job
       run: |
         # SDK 8 supports our Fsdk scripts and the legacy Mono build. Installing
@@ -1071,11 +1078,6 @@ jobs:
     # > error: cannot communicate with server: Post "http://localhost/v2/snaps/snapcraft": dial unix /run/snapd.socket: connect: no such file or directory
     - name: HACK to emulate msbuild uninstall
       run: sudo rm `which msbuild`
-    
-    - name: Bump snap version
-      run: |
-        git submodule foreach git fetch --all && git submodule sync --recursive && git submodule update --init --recursive
-        dotnet fsi ./scripts/snap_bump.fsx
 
     - name: Generate snap package
       run: |
@@ -1295,12 +1297,8 @@ jobs:
     - name: Install snap tools
       run: ./scripts/ci_linux_install_snapcraft.sh maui
     - *setup_maui_gtk
+    - *bump_snap_version
     - *pin_maui_gtk
-
-    - name: Bump snap version
-      run: |
-        git submodule foreach git fetch --all && git submodule sync --recursive && git submodule update --init --recursive
-        dotnet fsi ./scripts/snap_bump.fsx
 
     - name: Generate snap package
       run: ./scripts/snap_build_maui.sh || (cat /home/runner/.local/state/snapcraft/log/*.log && exit 1)
