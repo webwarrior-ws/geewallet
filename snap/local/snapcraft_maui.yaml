@@ -17,6 +17,8 @@ apps:
   geewallet:
     extensions: [gnome]
     command: GWallet.Frontend.Maui
+    # Let Snapcraft qualify Exec in the shared launcher with the preview snap's name.
+    desktop: meta/gui/geewallet.desktop
     plugs:
       - network
 

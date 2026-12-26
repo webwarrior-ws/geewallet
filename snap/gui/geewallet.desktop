@@ -3,5 +3,5 @@ Type=Application
 Name=geewallet
 Comment=Cryptocurrency brainwallet
 Exec=geewallet
-Icon=${SNAP}/meta/gui/logo.png
+Icon=${SNAP}/meta/gui/icon.png
 Keywords=wallet brainwallet brain bitcoin ethereum litecoin btc etc eth ltc crypto cryptocurrency blockchain pay payment qr satoshi bits transaction tx money warpwallet warp
