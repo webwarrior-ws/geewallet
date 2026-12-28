@@ -974,8 +974,6 @@ jobs:
       run: ./conventions/commitlint.sh --from ${{ github.event.pull_request.head.sha }}~${{ github.event.pull_request.commits }} --to ${{ github.event.pull_request.head.sha }} --verbose
 
   snap_pkg:
-    needs:
-    - conventions
     runs-on: ubuntu-22.04
     steps:
     - uses: actions/checkout@v1
@@ -1031,8 +1029,6 @@ jobs:
         ./scripts/snap_release.sh
 
   snap_pkg_beta:
-    needs:
-    - conventions
     runs-on: ubuntu-22.04
     steps:
     - uses: actions/checkout@v1
@@ -1091,8 +1087,6 @@ jobs:
         ./scripts/snap_release.sh beta
 
   nuget_pkg:
-    needs:
-    - conventions
 
     runs-on: ubuntu-24.04
     steps:
@@ -1269,8 +1263,6 @@ jobs:
 
   snap_alpha:
   
-    needs:
-    - conventions
 
     runs-on: ubuntu-22.04
     steps:
