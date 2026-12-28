@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euxo pipefail
 
+CURRENT_DOTNET_VERSION=$($DOTNET_ROOT/dotnet --version)
 # Install gtk workload
 wget -O gtksharp.net.sdk.gtk.manifest-$DotNetVersionForMauiGtk.nupkg https://globalcdn.nuget.org/packages/gtksharp.net.sdk.gtk.manifest-$DotNetVersionForMauiGtk.$GtkSharpVersion.nupkg
-WORKLOAD_MANIFEST_DIR=$DOTNET_ROOT/sdk-manifests/$DotNetVersionForMauiGtk/gtksharp.net.sdk.gtk
+WORKLOAD_MANIFEST_DIR=$DOTNET_ROOT/sdk-manifests/$CURRENT_DOTNET_VERSION/gtksharp.net.sdk.gtk
 mkdir -p $WORKLOAD_MANIFEST_DIR/
 unzip -j gtksharp.net.sdk.gtk.manifest-$DotNetVersionForMauiGtk.nupkg "data/*" -d $WORKLOAD_MANIFEST_DIR/
 rm gtksharp.net.sdk.gtk.manifest-$DotNetVersionForMauiGtk.nupkg
