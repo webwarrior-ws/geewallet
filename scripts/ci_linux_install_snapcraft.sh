@@ -8,8 +8,8 @@ snap version
 
 # we can switch to a newer channel when we're ready to upgrade
 # to use SNAPCRAFT_STORE_CREDENTIALS instead of --with when pushing
-if [ "$1" == "maui" ]; then
-    sudo snap install --classic --channel=7.x/stable snapcraft
+if [ "${1:-}" == "maui" ]; then
+    sudo snap install --classic --channel=8.x/stable snapcraft
 else
     sudo snap install --classic --channel=6.x/stable snapcraft
 fi

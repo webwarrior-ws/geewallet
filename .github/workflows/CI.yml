@@ -14,8 +14,7 @@ env:
   DOTNET_VERSION: '6.0'
   # Pin Java version to avoid error "source value 8 is obsolete and will be removed in a future release" when building for Android
   JAVA_VERSION: 17
-  GtkSharpVersion: 3.24.24.117-develop
-  DotNetVersionForMauiGtk: 8.0.200
+  DotNetVersionForMauiGtk: '10.0.x'
 
 # FIXME: figure out why we need to clean after make if we
 # want 'make strict' target to really happen without
@@ -36,6 +35,9 @@ jobs:
       uses: actions/setup-dotnet@v5
       with:
         dotnet-version: '8.0.300'
+    - &pin_dotnet8
+      name: Select the .NET 8 SDK for the MAUI 8 workloads
+      run: dotnet new globaljson --force --sdk-version 8.0.100 --roll-forward latestFeature
     - name: Install Java ${{ env.JAVA_VERSION }}
       uses: actions/setup-java@v6
       with:
@@ -180,6 +182,7 @@ jobs:
       uses: actions/setup-dotnet@v5
       with:
         dotnet-version: '8.0.300'
+    - *pin_dotnet8
     - name: HACK to emulate mono uninstall
       run: sudo rm -f `which mono` && sudo rm -f `which msbuild`
     - name: configure
@@ -207,6 +210,7 @@ jobs:
       uses: actions/setup-dotnet@v5
       with:
         dotnet-version: '8.0.x'
+    - *pin_dotnet8
     - name: Install Java ${{ env.JAVA_VERSION }}
       uses: actions/setup-java@v6
       with:
@@ -262,6 +266,7 @@ jobs:
       uses: actions/setup-dotnet@v5
       with:
         dotnet-version: '8.0.x'
+    - *pin_dotnet8
     - name: Install Java ${{ env.JAVA_VERSION }}
       uses: actions/setup-java@v6
       with:
@@ -292,22 +297,21 @@ jobs:
     - uses: actions/checkout@v1
       with:
         submodules: false
-    - name: Setup .NET SDK ${{ env.DotNetVersionForMauiGtk }}
+    - &setup_maui_gtk
+      name: Setup .NET SDK ${{ env.DotNetVersionForMauiGtk }}
+      id: maui_gtk_sdk
       uses: actions/setup-dotnet@v5
       with:
         dotnet-version: ${{ env.DotNetVersionForMauiGtk }}
-    - name: Pin .NET SDK version with global.json
-      run: |
-        echo '{"sdk":{"version":"${{ env.DotNetVersionForMauiGtk }}"}}' > global.json
-        dotnet --version
-    - name: Install gtk workload & add Maui Nuget source
-      run: ./scripts/prepare_maui_gtk.sh
+    - &pin_maui_gtk
+      name: Select the SDK for MAUI GTK4
+      run: dotnet new globaljson --force --sdk-version "${{ steps.maui_gtk_sdk.outputs.dotnet-version }}"
     - name: install missing dependencies
-      run: sudo DEBIAN_FRONTEND=noninteractive apt install --yes fsharp nunit-console
+      run: sudo DEBIAN_FRONTEND=noninteractive apt install --yes fsharp nunit-console libgtk-4-1 xvfb xdotool
     - name: check runtime version(s)
       run: mono --version; dotnet --version
     - name: configure
-      run: ./configure.sh
+      run: ./configure.sh --maui-gtk
     - name: build in DEBUG mode
       run: make
     - name: sanity check
@@ -315,9 +319,22 @@ jobs:
     - name: unit tests
       run: make check
     - name: build in STRICT mode
-      run: git clean -fdx && ./configure.sh && make strict
+      run: git clean -fdx && ./configure.sh --maui-gtk && make strict
     - name: build in RELEASE mode
-      run: git clean -fdx && ./configure.sh && make release
+      run: git clean -fdx && ./configure.sh --maui-gtk && make release
+    - name: Smoke test the GTK4 frontend
+      env:
+        GDK_BACKEND: x11
+        GSK_RENDERER: cairo
+        GTK_A11Y: none
+      run: |
+        app=src/GWallet.Frontend.Maui/bin/Release/net10.0/GWallet.Frontend.Maui
+        "$app" --version
+        timeout 30s dbus-run-session -- xvfb-run -a bash -es -- "$app" <<'EOF'
+        "$1" & pid=$!
+        trap 'kill "$pid"' EXIT
+        xdotool search --sync --onlyvisible --all --pid "$pid" --name geewallet
+        EOF
     - name: integration tests
       run: make update-servers
 
@@ -651,8 +668,6 @@ jobs:
     - name: ownership workaround
       run: git config --global --add safe.directory '*'
 
-    - name: Delete global.json (which pins .NET to 8.x but here only 11.x is installed)
-      run: rm global.json
     - name: configure
       run: ./configure.sh
     - name: build in DEBUG mode
@@ -689,8 +704,6 @@ jobs:
     - name: ownership workaround
       run: git config --global --add safe.directory '*'
 
-    - name: Delete global.json (which pins .NET to 8.x but here only 11.x is installed)
-      run: rm global.json
     - name: configure
       run: ./configure.sh
     - name: build in DEBUG mode
@@ -725,8 +738,6 @@ jobs:
     - name: ownership workaround
       run: git config --global --add safe.directory '*'
 
-    - name: Delete global.json (which pins .NET to 8.x but here only 11.x is installed)
-      run: rm global.json
     - name: configure
       run: ./configure.sh
     - name: build in DEBUG mode
@@ -988,8 +999,7 @@ jobs:
       run: |
         # SDK 8 supports our Fsdk scripts and the legacy Mono build. Installing
         # it alone still lets dotnet select SDK 11, whose metadata breaks F# 4.
-        rm global.json
-        dotnet new globaljson --sdk-version "${{ steps.snap_dotnet.outputs.dotnet-version }}" --roll-forward latestPatch
+        dotnet new globaljson --force --sdk-version "${{ steps.snap_dotnet.outputs.dotnet-version }}" --roll-forward latestPatch
         dotnet --version
     - name: Install snap tools
       run: ./scripts/ci_linux_install_snapcraft.sh
@@ -1023,6 +1033,7 @@ jobs:
 
       # Snap Store publishing is disabled; CI keeps the snap as an artifact only
       if: false
+      #if: github.repository == 'nblockchain/geewallet' && github.event_name != 'pull_request'
 
       env:
         SNAPCRAFT_LOGIN: ${{ secrets.SNAPCRAFT_LOGIN }}
@@ -1042,6 +1053,12 @@ jobs:
       uses: actions/setup-dotnet@v5
       with:
         dotnet-version: '8.0.x'
+    - name: Pin .NET SDK for this snap job
+      run: |
+        # SDK 8 supports our Fsdk scripts and the legacy Mono build. Installing
+        # it alone still lets dotnet select SDK 11, whose metadata breaks F# 4.
+        dotnet new globaljson --force --sdk-version "${{ steps.snap_dotnet.outputs.dotnet-version }}" --roll-forward latestPatch
+        dotnet --version
     - name: Install snap tools
       run: ./scripts/ci_linux_install_snapcraft.sh
 
@@ -1078,6 +1095,8 @@ jobs:
     - name: Upload snap package to Snap Store
       # Like the regular snap, keep the beta as a CI artifact only.
       if: false
+      #if: github.repository == 'nblockchain/geewallet' && github.event_name != 'pull_request'
+
       env:
         SNAPCRAFT_LOGIN: ${{ secrets.SNAPCRAFT_LOGIN }}
       run: |
@@ -1139,8 +1158,6 @@ jobs:
         fi
         printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
 
-    - name: Delete global.json so .NET 10 can be used
-      run: rm global.json
     - name: Pack gwallet and GWallet.Backend
       env:
         PACKAGE_VERSION: ${{ steps.nuget_version.outputs.version }}
@@ -1269,29 +1286,21 @@ jobs:
     needs:
     - conventions
 
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v1
     - name: Install snap tools
       run: ./scripts/ci_linux_install_snapcraft.sh maui
-        
-    - name: Setup .NET SDK ${{ env.DotNetVersionForMauiGtk }}
-      uses: actions/setup-dotnet@v5
-      with:
-        dotnet-version: ${{ env.DotNetVersionForMauiGtk }}
-    
+    - *setup_maui_gtk
+    - *pin_maui_gtk
+
     - name: Bump snap version
       run: |
         git submodule foreach git fetch --all && git submodule sync --recursive && git submodule update --init --recursive
         dotnet fsi ./scripts/snap_bump.fsx
 
     - name: Generate snap package
-      run: |
-        # disable rollForward to use exact .NET SDK version (needed for workload installation)
-        rm global.json
-        dotnet new globaljson --sdk-version "${{ env.DotNetVersionForMauiGtk }}" --roll-forward disable
-        cat global.json
-        ./scripts/snap_build_maui.sh || (cat /home/runner/.local/state/snapcraft/log/*.log && exit 1)
+      run: ./scripts/snap_build_maui.sh || (cat /home/runner/.local/state/snapcraft/log/*.log && exit 1)
 
     - name: Install snap
       # dangerous because it's a local snap (not one from the SnapStore)
@@ -1309,6 +1318,7 @@ jobs:
     - name: Upload snap package to Snap Store
       # Like the other snaps, keep the beta as a CI artifact only.
       if: false
+      #if: github.repository == 'nblockchain/geewallet' && github.event_name != 'pull_request'
       env:
         SNAPCRAFT_STORE_CREDENTIALS: ${{secrets.SNAPCRAFT_LOGIN}}
       run: |
